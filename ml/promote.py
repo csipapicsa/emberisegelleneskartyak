@@ -5,6 +5,7 @@
     python -m ml.promote --yes           # no question (scripts)
     python -m ml.promote --auto          # promote only a significantly better challenger (the nightly pipeline)
     python -m ml.promote --rollback      # champion <-> previous-champion
+    python -m ml.promote --sync-tags     # only refresh the "production" column (after moving the alias by hand)
 
 Production's computer player plays the version behind the "champion" alias (ml/serve.py), staging's the
 "challenger", which every nightly cycle moves (ml/train.py). This is the step in between. The nightly pipeline
@@ -21,6 +22,10 @@ resampling whole games. A challenger that is significantly worse is refused (--f
 Promoting moves "champion" to the challenger's version and "previous-champion" to the old champion, and tags
 the new champion with the comparison. Rolling back swaps the two aliases. The model service follows the
 alias within minutes; nothing restarts.
+
+The registry shows aliases, the runs table doesn't. So the champion's training run and its parent cycle also
+carry a "production" tag, which the runs table can show as a column. The alias decides what production plays;
+the tag only displays it.
 """
 from __future__ import annotations
 
@@ -39,6 +44,7 @@ from ml.validate import require_valid
 
 MODEL = train.REGISTERED_MODEL
 CHALLENGER, CHAMPION, PREVIOUS = "challenger", "champion", "previous-champion"
+PRODUCTION_TAG = "production"  # run tag: the "production" column of the runs table
 
 
 @dataclass
@@ -119,6 +125,39 @@ def should_auto_promote(result: dict) -> bool:
     return result["verdict"] in AUTO_VERDICTS
 
 
+def sync_production_tag() -> str | None:
+    """Make the "production" run tag match the champion alias: set on the champion's run and its parent cycle,
+    removed everywhere else. Returns the champion's version. Safe to repeat."""
+    import mlflow
+    client = mlflow.MlflowClient()
+    champion = _version(client, CHAMPION)
+    wanted: dict[str, str] = {}
+    if champion is not None and champion.run_id:
+        run = client.get_run(champion.run_id)
+        wanted[run.info.run_id] = f"champion (version {champion.version})"
+        parent = run.data.tags.get("mlflow.parentRunId")
+        if parent:
+            wanted[parent] = f"{run.info.run_name} (version {champion.version})"
+    for run_id, value in wanted.items():
+        client.set_tag(run_id, PRODUCTION_TAG, value)
+    experiments = [e.experiment_id for e in client.search_experiments()]
+    tagged = client.search_runs(experiments, f"tags.{PRODUCTION_TAG} LIKE '%'") if experiments else []
+    for run in tagged:
+        if run.info.run_id not in wanted:
+            client.delete_tag(run.info.run_id, PRODUCTION_TAG)
+    return str(champion.version) if champion is not None else None
+
+
+def refresh_production_tag() -> None:
+    """sync_production_tag() for after an alias move or a training: the tag is only a label, so a failure is
+    reported but doesn't fail the promotion, rollback or pipeline."""
+    try:
+        sync_production_tag()
+    except Exception as exc:  # noqa: BLE001 - whatever MLflow raises, the alias is already right
+        print(f"Could not update the {PRODUCTION_TAG!r} run tag: {exc} (retry: python -m ml.promote --sync-tags)",
+              file=sys.stderr)
+
+
 def promote(result: dict) -> dict:
     """Move the aliases as compare() found them; returns {"champion": new, "previous": old or None}."""
     import mlflow
@@ -139,6 +178,7 @@ def promote(result: dict) -> dict:
         tags["promotion_test_mrr_delta"] = f"{b['delta']:+.4f} [{b['lo']:+.4f}, {b['hi']:+.4f}]"
     for k, v in tags.items():
         client.set_model_version_tag(MODEL, new, k, v)
+    refresh_production_tag()
     return {"champion": new, "previous": old}
 
 
@@ -154,6 +194,7 @@ def rollback() -> dict:
         client.set_registered_model_alias(MODEL, PREVIOUS, str(champion.version))
     client.set_model_version_tag(MODEL, str(previous.version), "rolled_back_at",
                                  time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    refresh_production_tag()
     return {"champion": str(previous.version), "previous": str(champion.version) if champion else None}
 
 
@@ -178,10 +219,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--yes", action="store_true", help="promote without asking")
     parser.add_argument("--force", action="store_true", help="promote even a significantly worse challenger")
     parser.add_argument("--rollback", action="store_true", help="swap champion and previous-champion")
+    parser.add_argument("--sync-tags", action="store_true",
+                        help='only make the "production" run tag match the champion alias')
     parser.add_argument("--auto", action="store_true",
                         help="promote only a significantly better challenger (or the first model), no question")
     args = parser.parse_args(argv)
     lower_priority()
+    if args.sync_tags:
+        version = sync_production_tag()
+        print(f"Production column: version {version}" if version else f"No {CHAMPION}: the production column is empty")
+        return 0
     try:
         if args.rollback:
             moved = rollback()

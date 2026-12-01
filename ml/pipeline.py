@@ -116,6 +116,8 @@ def run(config: Config, force: bool = False,
         promotion = {"verdict": compared["verdict"], "promoted": False, "champion": None}
         if promote.should_auto_promote(compared):
             promotion.update(promoted=True, **promote.promote(compared))
+        else:
+            promote.refresh_production_tag()  # in case the alias was moved by hand since the last cycle
     return {"status": "trained", "snapshot": folder, "new_snapshot": new, "picks": picks, **result,
             "promotion": promotion,
             "reason": "forced" if force else ("first cycle" if previous is None else
