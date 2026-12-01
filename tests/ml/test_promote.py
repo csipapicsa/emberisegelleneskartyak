@@ -76,6 +76,14 @@ def aliases() -> dict[str, str | None]:
             for a in (promote.CHAMPION, promote.PREVIOUS, promote.CHALLENGER)}
 
 
+def production_runs() -> dict[str, str]:
+    """run id -> value of the "production" column, over every experiment."""
+    client = mlflow.MlflowClient()
+    found = client.search_runs([e.experiment_id for e in client.search_experiments()])
+    return {r.info.run_id: r.data.tags[promote.PRODUCTION_TAG] for r in found
+            if promote.PRODUCTION_TAG in r.data.tags}
+
+
 def test_promotion_rollback_and_refusal(world, monkeypatch, capsys):
     # 1. No champion yet: the challenger becomes the first one.
     first = compare(world)
@@ -116,6 +124,51 @@ def test_promotion_rollback_and_refusal(world, monkeypatch, capsys):
     promote.rollback()
     assert aliases()[promote.CHAMPION] == twin
     assert bad not in (aliases()[promote.CHAMPION], aliases()[promote.PREVIOUS])
+
+
+def test_production_column_follows_the_champion(world, monkeypatch, capsys):
+    """Only the champion's run and its parent cycle have the "production" tag, after a promotion, a rollback
+    and a by-hand alias move followed by --sync-tags."""
+    client = mlflow.MlflowClient()
+    good = client.get_model_version(MODEL, world["good"])
+    run = client.get_run(good.run_id)
+    parent = run.data.tags["mlflow.parentRunId"]
+    with mlflow.start_run(run_name="other") as other:  # a version trained in another, parentless run
+        uri = mlflow.pytorch.log_model(torch.nn.Linear(2, 2), name="model", serialization_format="pickle").model_uri
+    new = str(mlflow.register_model(uri, MODEL, tags=good.tags).version)
+    in_good = {good.run_id: f"champion (version {good.version})",
+               parent: f"{run.info.run_name} (version {good.version})"}
+    in_other = {other.info.run_id: f"champion (version {new})"}
+
+    client.set_registered_model_alias(MODEL, promote.CHAMPION, world["good"])
+    assert promote.main(["--sync-tags"]) == 0
+    assert f"version {good.version}" in capsys.readouterr().out
+    assert production_runs() == in_good
+    promote.sync_production_tag()
+    assert production_runs() == in_good, "repeating it changes nothing"
+
+    class Challenger:
+        version, metrics = new, {"mrr": 0.4}
+    promote.promote({"challenger": Challenger(), "champion": None, "bootstrap": None, "snapshot": "s",
+                     "verdict": "significantly better"})
+    assert aliases()[promote.CHAMPION] == new and production_runs() == in_other
+
+    promote.rollback()
+    assert production_runs() == in_good
+
+    # A failing tag update is reported; the rollback still happens, and the next sync repairs the column.
+    def broken():
+        raise RuntimeError("no MLflow")
+    with monkeypatch.context() as m:
+        m.setattr(promote, "sync_production_tag", broken)
+        promote.rollback()
+    assert "no MLflow" in capsys.readouterr().err and aliases()[promote.CHAMPION] == new
+    promote.sync_production_tag()
+    assert production_runs() == in_other
+
+    client.delete_registered_model_alias(MODEL, promote.CHAMPION)
+    assert promote.sync_production_tag() is None and production_runs() == {}
+    client.set_registered_model_alias(MODEL, promote.CHAMPION, world["good"])  # for the tests after this one
 
 
 def test_compares_a_popularity_model_with_an_embedding_only_champion(world):

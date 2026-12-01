@@ -82,12 +82,20 @@ venv-ml/bin/python -m ml.promote --dry-run     # challenger vs champion on the n
 venv-ml/bin/python -m ml.promote --auto        # what the nightly run does: promote only if significantly better
 venv-ml/bin/python -m ml.promote               # by hand: compare, then ask before moving the alias
 venv-ml/bin/python -m ml.promote --rollback    # champion <-> previous-champion
+venv-ml/bin/python -m ml.promote --sync-tags   # refresh the "production" column after moving the alias by hand
 ```
 
 Both versions score the same test picks (human picks, games without a computer player); the difference is a
 paired bootstrap over games. A significantly worse challenger is refused (`--force` overrides). Each promotion
 tags the new champion in MLflow with its comparison. The model service follows the alias within 5 minutes,
 without a restart.
+
+**Which model is in production?** In the runs table of the `pick-model` experiment, show the `production` tag as
+a column (*Columns* → *Tags* → `production`). Only the champion's run has it (`champion (version 25)`), and its
+parent cycle names the run (`popwhite e5 (version 25)`), so it is visible with the cycle collapsed too. Promotion
+and rollback move it, and a nightly run that trains a model refreshes it. Moving the alias in the MLflow UI
+doesn't update it: run `--sync-tags`, or wait for the next training. The tag shows the alias; the version the
+model service has actually loaded is under `models.champion` on its `/healthz`.
 
 ## Model structures
 
