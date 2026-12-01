@@ -14,7 +14,8 @@ and the code in [notebooks/](../../notebooks/README.md).
 - **The picks contain a black × white effect** (08). Earlier notes said there was no sign of one.
 - **Small models on frozen e5 embeddings use a little of it:** better test log loss, no significant gain in MRR.
 - **Their size isn't the limit** (09): they can memorise the training picks, and only get worse on new games.
-- **Open:** longer training (10) and a fine-tuned cross-encoder. See [In progress](#in-progress).
+- **Longer training doesn't raise the MRR either** (10). popwhite isn't held back by its epoch limit.
+- **Open:** a fine-tuned cross-encoder, the last model experiment planned for now. See [In progress](#in-progress).
 
 ## Already tried: don't repeat without a reason
 
@@ -28,6 +29,7 @@ only within a row: each snapshot has its own test games.**
 | Hungarian word vectors (huSpaCy) | −0.021 to −0.043, significantly worse in 3 of 4 variants | 05, `e75c4703` | no reason to (this doesn't cover fine-tuning a Hungarian encoder) |
 | Linear → MLP in the old pipeline (64× parameters) | No difference (mean 0.394 vs 0.393) | `pick-model`, cycles 11-12 to 11-19 | the inputs change |
 | **Bigger black × white model on frozen e5** (3 thousand to 361 thousand parameters) | Early-stopped validation MRR 0.430–0.432 for all. Bilinear r64 and the 256+256 MLP reach 0.999 on train, but validation falls to 0.337 and 0.376 | 09, `60a4462d` | there is much more data, or the inputs change |
+| **Longer training** (up to 5,000 epochs, patience 200; popwhite also with weaker decay and a smaller learning rate) | No run reached the limit. Test MRR ±0.000 for popwhite, +0.003 (not significant) for bilinear r4. Log loss is slightly better | 10, `179f60a9` | the inputs change |
 | **Card-ID factors** (black ID × white ID, r4 and r16) on frozen popwhite | No gain, and no sign in the shuffle test that they use the black card. r16 is best on validation at epoch 1 | 08, `5011dbe5` | exact pairs repeat much more often |
 | Filled sentence, frozen encoder | Alone: below popularity (0.384 vs 0.392). With popularity: 0.414, about the same as popularity + white (0.411) | 03, `97a9b3c3` | the encoder is fine-tuned (`ml.cross_encoder --text-format filled`) |
 | Training on games with a computer player (B), or also on vote winners (C) | 96 comparisons with A: 3 significantly better, 3 worse, as chance would give | `pick-model`, 8 cycles | there is far more such data, or a separate model predicts the vote winner |
@@ -128,6 +130,20 @@ decay, a fixed number of epochs and the final weights.
 More capacity lets the model memorise, not generalise. Two explanations are left, and this test can't tell
 them apart: the frozen embeddings of separate cards lose what makes a pair fit, or there is too little data.
 
+### 10 · Would longer training help? (`179f60a9`)
+
+Up to 5,000 epochs with patience 200. popwhite: learning rates 1e-2 and 1e-3, decays from 1e-3 to 0. Bilinear
+r4 and r16 on the best popwhite: decays of 0 and 1e-4. Chosen by **validation log loss**. No run reached the
+limit. Each chosen model on the test picks, against popwhite with the champion's settings (MRR 0.4380):
+
+| Chosen model | MRR difference | Log-loss difference (positive = better) |
+|---|---|---|
+| popwhite, learning rate 1e-3, decay 1e-4 | −0.0000 [−0.0032, +0.0032] | **+0.0035 [+0.0015, +0.0057]** |
+| that popwhite + bilinear r4, decay 1e-4 | +0.0028 [−0.0030, +0.0094] | **+0.0092 [+0.0013, +0.0174]** |
+
+The chosen popwhite has a slightly lower validation MRR than the champion's settings (0.4270 against 0.4292),
+so its better log loss doesn't come with a better ranking. The champion's popwhite settings stay.
+
 ### What this changes in the older conclusions
 
 - **"The black card adds nothing" (01 and 02, 2026-11-12) isn't reliable.** Those runs used the decay of 1e-3
@@ -140,8 +156,7 @@ them apart: the frozen embeddings of separate cards lose what makes a pair fit, 
 
 | Experiment | Question | Status (2026-12-01) |
 |---|---|---|
-| `10_longer_training` | Is popwhite underfitted, or do r4 and r16 stop too early? Up to 5,000 epochs, patience 200; popwhite also gets weaker decay and a smaller learning rate | running |
-| `ml/cross_encoder.py` | Does e5-small learn the fit when it reads both cards together and its top layers are trained on our picks? | code and tests done; a timing run follows 10; full training not started |
+| `ml/cross_encoder.py` | Does e5-small learn the fit when it reads both cards together and its top layers are trained on our picks? | running since 13:30: top 4 layers, 3 epochs, 10-hour training limit. Timing run `07b4b686`: 2.2 hours per epoch, 3.3 GB peak memory, 0.033 s per scored pair (about 0.33 s for a hand of new pairs, batched) |
 
 The cross-encoder counts as a success only if it beats popwhite on the test picks **and** gets worse with
 shuffled black cards. If it fails, that doesn't show the fit can't be learned: there may be too little data.
