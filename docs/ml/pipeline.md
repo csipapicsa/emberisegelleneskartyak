@@ -110,6 +110,7 @@ the model service and `ml.promote` read both. `--models popwhite` trains it; the
 
 ## Experiment notebooks
 
+Past trials, their results and what not to repeat are in the [experiment log](experiments.md).
 Model ideas not yet in the cycle live in [notebooks/](../../notebooks/README.md), one notebook per model family,
 on the cycle's split, metrics and training loop (`ml/experiments.py`). Run them in the background with
 `venv-ml/bin/python -m ml.notebooks run all`; results go to the MLflow experiment `pick-model-experiments`.
