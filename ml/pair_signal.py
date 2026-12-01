@@ -39,9 +39,11 @@ def leave_game_out_probs(examples: Sequence[Example], strength: float = 10.0) ->
 
 
 def repeated_pair_signal(examples: Sequence[Example], probs: np.ndarray, strata: Mapping[int, object] | None = None,
-                         permutations: int = 500, seed: int = 0) -> dict[str, float]:
+                         permutations: int = 500, seed: int = 0, days: Mapping[int, int] | None = None,
+                         min_days_apart: int = 0) -> dict[str, float]:
     """The same-black minus different-black difference, against shuffled black cards. strata: game_id -> group
-    to shuffle within (default: all games together).
+    to shuffle within (default: all games together). days (game_id -> day) with min_days_apart: compare only
+    games at least that far apart, which weakens the effect of one group replaying its jokes the same evening.
 
     excess: the difference minus its average under shuffling, i.e. the estimated variance of the pair effect;
     effect_sd: its square root (0 if negative), in probability (0.03 = 3 percentage points); null_sd: the
@@ -60,6 +62,7 @@ def repeated_pair_signal(examples: Sequence[Example], probs: np.ndarray, strata:
             round_of.append(rounds[key])
             residual.append((col == e.target) - p[col])
     black, round_game = np.array(black), np.array(round_game)
+    round_day = np.array([days[g] for g in round_game.tolist()]) if days is not None else None
     white, round_of, residual = np.array(white), np.array(round_of), np.array(residual)
 
     first, second, product = [], [], []
@@ -68,6 +71,8 @@ def repeated_pair_signal(examples: Sequence[Example], probs: np.ndarray, strata:
         i, j = np.triu_indices(len(idx), k=1)
         a, b = idx[i], idx[j]
         keep = round_game[round_of[a]] != round_game[round_of[b]]
+        if days is not None and min_days_apart:
+            keep &= np.abs(round_day[round_of[a]] - round_day[round_of[b]]) >= min_days_apart
         a, b = a[keep], b[keep]
         first.append(round_of[a].astype(np.int32))
         second.append(round_of[b].astype(np.int32))

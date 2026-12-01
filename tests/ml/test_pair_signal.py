@@ -55,6 +55,17 @@ def test_games_are_left_out_and_strata_keep_black_cards_apart():
     assert out["same_black_pairs"] > 0 and 0 < out["p_value"] <= 1
 
 
+def test_min_days_apart_drops_games_close_in_time():
+    examples = simulate(pair_sd=1.0, games=20)
+    probs = leave_game_out_probs(examples)
+    days = {g: g // 10 for g in range(20)}  # two evenings of ten games
+    both = repeated_pair_signal(examples, probs, permutations=5, days=days)
+    apart = repeated_pair_signal(examples, probs, permutations=5, days=days, min_days_apart=1)
+    assert 0 < apart["same_black_pairs"] < both["same_black_pairs"]
+    with pytest.raises(ValueError, match="no repeated"):
+        repeated_pair_signal(examples, probs, permutations=5, days=days, min_days_apart=2)
+
+
 def test_without_repeated_pairs_it_says_so():
     hand = tuple(range(HAND_SIZE))
     examples = [Example(1, 1, 0, 100, hand, 3), Example(2, 1, 0, 101, hand, 4)]
