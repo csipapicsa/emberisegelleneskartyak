@@ -7,7 +7,7 @@ Every run is in MLflow, experiment `pick-model-experiments` (the IDs below are t
 ID); nightly cycles are in `pick-model`. The background is in [model-report.md](model-report.md) (2026-11-20)
 and the code in [notebooks/](../../notebooks/README.md).
 
-## Where we are (2026-12-01)
+## Where we are (2026-12-03)
 
 - **Champion: `popwhite` (v25).** `score = a·log popularity + v·(white card embedding − mean)`. It ignores the
   black card. The same scores decide its votes and when it asks for a new hand.
@@ -15,7 +15,8 @@ and the code in [notebooks/](../../notebooks/README.md).
 - **Small models on frozen e5 embeddings use a little of it:** better test log loss, no significant gain in MRR.
 - **Their size isn't the limit** (09): they can memorise the training picks, and only get worse on new games.
 - **Longer training doesn't raise the MRR either** (10). popwhite isn't held back by its epoch limit.
-- **Open:** a fine-tuned cross-encoder, the last model experiment planned for now. See [In progress](#in-progress).
+- **A fine-tuned cross-encoder doesn't help either** (`486f2752`): no MRR gain, and it doesn't use the black card.
+- **Decision (2026-12-03):** popwhite + bilinear r4 joins the nightly training. See [Decision](#decision-2026-12-03).
 
 ## Already tried: don't repeat without a reason
 
@@ -31,6 +32,7 @@ only within a row: each snapshot has its own test games.**
 | **Bigger black × white model on frozen e5** (3 thousand to 361 thousand parameters) | Early-stopped validation MRR 0.430–0.432 for all. Bilinear r64 and the 256+256 MLP reach 0.999 on train, but validation falls to 0.337 and 0.376 | 09, `60a4462d` | there is much more data, or the inputs change |
 | **Longer training** (up to 5,000 epochs, patience 200; popwhite also with weaker decay and a smaller learning rate) | No run reached the limit. Test MRR ±0.000 for popwhite, +0.003 (not significant) for bilinear r4. Log loss is slightly better | 10, `179f60a9` | the inputs change |
 | **Card-ID factors** (black ID × white ID, r4 and r16) on frozen popwhite | No gain, and no sign in the shuffle test that they use the black card. r16 is best on validation at epoch 1 | 08, `5011dbe5` | exact pairs repeat much more often |
+| **Cross-encoder**: e5-small reads black + white together, top 4 layers fine-tuned on a frozen popwhite | MRR +0.0008 [−0.0020, +0.0035] against popwhite. Log loss +0.0060 [+0.0034, +0.0088], but **no worse with shuffled black cards** (MRR −0.0015 [−0.0046, +0.0015]): it learned the white cards, not the fit. 7.6 s per training step, ~9 hours | `486f2752` | there is much more data (the fit may need more than 9k picks to learn) |
 | Filled sentence, frozen encoder | Alone: below popularity (0.384 vs 0.392). With popularity: 0.414, about the same as popularity + white (0.411) | 03, `97a9b3c3` | the encoder is fine-tuned (`ml.cross_encoder --text-format filled`) |
 | Training on games with a computer player (B), or also on vote winners (C) | 96 comparisons with A: 3 significantly better, 3 worse, as chance would give | `pick-model`, 8 cycles | there is far more such data, or a separate model predicts the vote winner |
 | Hand position as an input | +0.018 on top of popularity + white, but it's a **UI effect** (the newest, fully visible card is picked 13.3% of the time) | 06, `3b30500d` | only as a term used in training and dropped when playing |
@@ -152,14 +154,36 @@ so its better log loss doesn't come with a better ranking. The champion's popwhi
   games. They **haven't been rerun**.
 - **"A bigger model doesn't help" holds** for frozen e5 embeddings, now with a direct test (09).
 
-## In progress
+### Cross-encoder (`486f2752`)
 
-| Experiment | Question | Status (2026-12-01) |
+multilingual-e5-small reads the black and white card as one input; its top 4 layers and a head that starts
+at zero are trained on top of a frozen popwhite (3 epochs allowed, early stopping on validation log loss).
+It stopped early after 2,745 steps (best at step 1,647), 7.6 seconds a step. Test picks:
+
+| Against | MRR difference | Log-loss difference (positive = better) |
 |---|---|---|
-| `ml/cross_encoder.py` | Does e5-small learn the fit when it reads both cards together and its top layers are trained on our picks? | running since 13:30: top 4 layers, 3 epochs, 10-hour training limit. Timing run `07b4b686`: 2.2 hours per epoch, 3.3 GB peak memory, 0.033 s per scored pair (about 0.33 s for a hand of new pairs, batched) |
+| popwhite | +0.0008 [−0.0020, +0.0035] | **+0.0060 [+0.0034, +0.0088]** |
+| the same model with shuffled black cards | −0.0015 [−0.0046, +0.0015] | +0.0017 [−0.0009, +0.0044] |
 
-The cross-encoder counts as a success only if it beats popwhite on the test picks **and** gets worse with
-shuffled black cards. If it fails, that doesn't show the fit can't be learned: there may be too little data.
+It fails both conditions: no MRR gain, and the shuffle test shows it doesn't use the black card. That
+doesn't prove a cross-encoder can't learn the fit: 8,785 training picks may be too few. It would also be
+slow for the computer player (0.033 s per new pair). Not worth retrying until there is far more data.
+
+## Decision (2026-12-03)
+
+The model experiments stop here. **popwhite + bilinear r4** (frozen popwhite with the champion's settings,
+then a black × white term of rank 4, decay 1e-4, learning rate 1e-3, patience 200) joins the nightly
+training as `popbilinear`. Why this one:
+
+- It is the only kind of model that passed the shuffle test (08): it does use the black card.
+- Its log loss is better in every run (08 and 10). Its MRR is never significantly better, but never worse.
+- The rank hardly matters (08: validation MRR 0.427–0.432 for r4 to r64); r4 is the smallest (3,072 extra
+  parameters) and was chosen by validation in 10.
+- It takes the same input as popwhite, so the model service and the computer player need no change.
+
+Each night the structure with the best validation MRR becomes the challenger (staging). It replaces the
+champion (production) only if its MRR is significantly better on the newest test picks, the same gate as
+every model. On today's evidence that may not happen soon; the nightly cycles will show it.
 
 ## From an experiment to the nightly training
 
