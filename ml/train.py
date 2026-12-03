@@ -22,8 +22,13 @@ hand turns the ten scores into probabilities:
   snapshot). Its input carries log popularity as a last channel, (n, 11, 385); the counts are logged with the
   model as `popularity.json` and the version is tagged inputs=embedding+log_popularity, so the model service
   and ml/promote.py can build that input. Training picks get leave-one-out rates.
+- popbilinear: popwhite's score + (P . black) . (Q . white), a rank-4 black x white term on the centred
+  embeddings. popwhite is trained first (its own settings) and frozen; Q starts at zero, so the term starts
+  exactly at popwhite and only adds what the black card explains. Same input as popwhite. In the experiments
+  (docs/ml/experiments.md, 2026-12-01) it used the black card (shuffle test) and had a better log loss, but
+  no significant MRR gain; the nightly cycles show whether that changes with more data.
 
-Both are trained the same way: full-batch Adam on the cross-entropy of the played card, with early stopping
+All are trained the same way: full-batch Adam on the cross-entropy of the played card, with early stopping
 on the validation games. The baselines need no training: random, and card popularity.
 
 MLflow (experiment "pick-model"): a parent run per cycle ("cycle <date> · data to <snapshot>": a snapshot
@@ -64,7 +69,9 @@ EXPERIMENT = "pick-model"
 # Percentiles of the best card's score per training hand, registered with the model (see the docstring).
 REFRESH_PERCENTILES = (5, 10, 20, 30, 50)
 REGISTERED_MODEL = "pick-model"
-MODEL_TYPES = ("linear", "mlp")  # the default grid; "popwhite" is trained when asked for
+MODEL_TYPES = ("linear", "mlp")  # the default grid; the popularity models are trained when asked for
+# Structures that take log popularity as an input channel (ml/popularity.py).
+POPULARITY_MODELS = ("popwhite", "popbilinear")
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,7 @@ class TrainConfig:
     dropout: float = 0.0
     max_epochs: int = 300
     patience: int = 25     # epochs without a better validation loss before stopping
+    rank: int = 0          # popbilinear: the black x white term's rank
     seed: int = 0
 
 
@@ -84,6 +92,10 @@ CONFIGS = {
     "linear": TrainConfig(lr=1e-2, weight_decay=1e-3, max_epochs=600),
     "mlp": TrainConfig(lr=3e-3, weight_decay=1e-4, hidden=64, dropout=0.2),
     "popwhite": TrainConfig(lr=1e-2, weight_decay=1e-3, max_epochs=600),
+    # The term on top of a frozen popwhite (popwhite itself uses its own settings above). Notebooks 08 and 10:
+    # decay 1e-3 shrinks the factors to zero (popbilinear would silently equal popwhite), so 1e-4; it learns
+    # slowly, so a patience of 25 can stop it on a small bump. Its runs stopped at epoch ~300-600.
+    "popbilinear": TrainConfig(lr=1e-3, weight_decay=1e-4, max_epochs=5000, patience=200, rank=4),
 }
 
 
@@ -161,6 +173,50 @@ def fit_popwhite(train, val, dim: int, config: TrainConfig):
     return model, curve, best_epoch
 
 
+def make_popbilinear(base, dim: int, mean, rank: int):
+    """base (a trained popwhite, frozen here) + (P . black) . (Q . card), both embeddings minus mean (the
+    training mean over black and hand cards). Same input as popwhite. Q starts at zero."""
+    torch = _torch()
+    nn = torch.nn
+
+    class PopBilinear(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.popwhite = base
+            for p in self.popwhite.parameters():
+                p.requires_grad_(False)
+            self.register_buffer("pair_mean", torch.as_tensor(mean, dtype=torch.float32).reshape(dim))
+            self.p = nn.Linear(dim, rank, bias=False)
+            self.q = nn.Linear(dim, rank, bias=False)
+            nn.init.zeros_(self.q.weight)
+
+        def interaction(self, x):
+            e = x[:, :, :dim] - self.pair_mean
+            return (self.p(e[:, :1]) * self.q(e[:, 1:])).sum(-1)
+
+        def forward(self, x):
+            return self.popwhite(x) + self.interaction(x)
+
+    return PopBilinear()
+
+
+def fit_popbilinear(train, val, dim: int, config: TrainConfig):
+    """fit() for popbilinear: popwhite with CONFIGS["popwhite"] first, then the term on top of it with config.
+    The learning curve and best epoch are the term's."""
+    torch = _torch()
+    base, _, _ = fit_popwhite(train, val, dim, CONFIGS["popwhite"])
+    torch.manual_seed(config.seed)
+    mean = train[0][:, :, :dim].reshape(-1, dim).mean(dim=0)
+    model = make_popbilinear(base, dim, mean, config.rank)
+    curve, best_epoch = train_loop(model, (train[0],), train[1], (val[0],), val[1], config,
+                                   train_mask=train[2] if len(train) > 2 else None,
+                                   val_mask=val[2] if len(val) > 2 else None)
+    return model, curve, best_epoch
+
+
+POPULARITY_FIT = {"popwhite": fit_popwhite, "popbilinear": fit_popbilinear}
+
+
 def to_tensors(examples: Sequence[Example], row: dict[int, int], vectors: np.ndarray):
     """(inputs, targets): inputs (n, 1 + hand, dim), the black card's embedding first; targets the played
     card's position in the hand. A shorter hand (a vote example) is padded by repeating its last card; see
@@ -212,7 +268,8 @@ def train_loop(model, train_inputs: tuple, train_targets, val_inputs: tuple, val
             return raw_score
         return lambda *inputs: raw_score(*inputs).masked_fill(~mask, float("-inf"))
     train_score, val_score = masked(train_mask), masked(val_mask)
-    optimiser = torch.optim.Adam(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    params = [p for p in model.parameters() if p.requires_grad]  # popbilinear's popwhite is frozen
+    optimiser = torch.optim.Adam(params, lr=config.lr, weight_decay=config.weight_decay)
     loss_fn = torch.nn.CrossEntropyLoss()
     best_loss, best_state, best_epoch, curve = float("inf"), None, 0, []
     for epoch in range(1, config.max_epochs + 1):
@@ -328,13 +385,13 @@ def run_cycle(snapshot: Path, embeddings: Sequence[str] = tuple(features.EMBEDDI
                 split_v = splits_of[variant]
                 data = {s: (*to_tensors(split_v[s], row, vectors), hand_mask(split_v[s])) for s in evaluate.SPLITS}
                 pop = pop_data = None
-                if "popwhite" in model_types:
+                if any(m in POPULARITY_MODELS for m in model_types):
                     pop, pop_data = popularity_inputs(split_v, texts, data)
                 for model_type in model_types:
                     config = CONFIGS[model_type]
-                    if model_type == "popwhite":
-                        model, curve, best_epoch = fit_popwhite(pop_data["train"], pop_data["val"], embedding.dim,
-                                                                config)
+                    if model_type in POPULARITY_MODELS:
+                        model, curve, best_epoch = POPULARITY_FIT[model_type](pop_data["train"], pop_data["val"],
+                                                                              embedding.dim, config)
                         model_data = pop_data
                     else:
                         model, curve, best_epoch = fit(data["train"], data["val"], embedding.dim, config)
@@ -351,7 +408,9 @@ def run_cycle(snapshot: Path, embeddings: Sequence[str] = tuple(features.EMBEDDI
                                            **asdict(config), "data_variant": variant,
                                            "n_train_examples": len(split_v["train"]), "best_epoch": best_epoch,
                                            "epochs_run": len(curve),
-                                           "parameters": sum(p.numel() for p in model.parameters())})
+                                           "parameters": sum(p.numel() for p in model.parameters()),
+                                           "trained_parameters": sum(p.numel() for p in model.parameters()
+                                                                     if p.requires_grad)})
                         _log_metrics(scores)
                         for epoch, train_loss, val_loss in curve:
                             mlflow.log_metrics({"curve_train_loss": train_loss, "curve_val_loss": val_loss}, step=epoch)
@@ -360,7 +419,7 @@ def run_cycle(snapshot: Path, embeddings: Sequence[str] = tuple(features.EMBEDDI
                         if registrable:
                             reference[model_type] = ranks
                             extra_tags = {}
-                            if model_type == "popwhite":
+                            if model_type in POPULARITY_MODELS:
                                 # The new-hand cut-offs from the rates the model service will use (no
                                 # leave-one-out), and the counts it needs, logged with the model.
                                 served = popularity.with_popularity(data["train"][0].numpy(),

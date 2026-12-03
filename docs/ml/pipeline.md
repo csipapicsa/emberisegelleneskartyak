@@ -108,6 +108,12 @@ carries the play counts as the artifact `popularity.json` and the tag `inputs=em
 the model service and `ml.promote` read both. `--models popwhite` trains it; the nightly grid is
 `[train] models` in `pipeline.toml`.
 
+`popbilinear` is popwhite plus a small black × white term (rank 4) trained on top of a frozen popwhite, so it
+starts exactly at popwhite's scores and only adds what the black card explains. It takes the same input, so
+the model service needs nothing new. It is the first structure shown to use the black card
+([experiments.md](experiments.md#decision-2026-12-03)); like every structure, it becomes the challenger only
+by validation MRR and the champion only by a significantly better test MRR.
+
 ## Experiment notebooks
 
 Past trials, their results and what not to repeat are in the [experiment log](experiments.md).

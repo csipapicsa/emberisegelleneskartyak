@@ -17,8 +17,10 @@ first_day = "2026-11-06"
 # reference new structures are measured against. All of them can still be trained by hand (python -m ml.train).
 # popwhite (card popularity as an input, ml/train.py) since 2026-11-20: +0.024 test MRR over linear e5 on the
 # 2026-11-19 snapshot, interval [+0.011, +0.037]. The model service reads its play counts (PR #70).
+# popbilinear (popwhite + a rank-4 black x white term) since 2026-12-03: the first structure that uses the black
+# card (shuffle test, notebook 08); better log loss, MRR not yet significantly better (docs/ml/experiments.md).
 embeddings = ["e5"]
-models = ["linear", "popwhite"]
+models = ["linear", "popwhite", "popbilinear"]
 experiment = "pick-model"
 register = true
 # Data variants (ml/evaluate.py): A human picks (registered), B + games with a computer player, C + vote winners.
