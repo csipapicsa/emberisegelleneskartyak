@@ -236,3 +236,70 @@ def test_popwhite_beats_nothing_it_shouldnt_know(snapshot, tmp_path):
     targets = np.array([e.target for e in train_picks])
     rows = np.arange(len(train_picks))
     assert np.all(loo[rows, targets] <= with_own[rows, targets] + 1e-6), "the own pick only ever raised its rate"
+
+
+@pytest.fixture(scope="module")
+def popbilinear_cycle(snapshot, tmp_path_factory):
+    """popwhite and popbilinear side by side. The sample players prefer a white card whose topic matches the
+    black card's, a black x white signal that only popbilinear can use."""
+    mp = pytest.MonkeyPatch()
+    mp.setenv("MLFLOW_ALLOW_FILE_STORE", "true")
+    mlflow.set_tracking_uri((tmp_path_factory.mktemp("mlflow") / "mlruns").as_uri())
+    try:
+        yield train.run_cycle(snapshot, embeddings=["minilm"], model_types=["popwhite", "popbilinear"],
+                              experiment="popbilinear-test", cache_dir=tmp_path_factory.mktemp("emb"),
+                              encoder_factory=StemEncoder, variants=["A"])
+    finally:
+        mlflow.set_tracking_uri(None)
+        mp.undo()
+
+
+def test_popbilinear_uses_the_black_card_and_is_registered_like_popwhite(popbilinear_cycle):
+    from ml import popularity
+    by_name = {r["name"]: r for r in popbilinear_cycle["runs"]}
+    assert by_name["popbilinear minilm"]["val"]["log_loss"] < by_name["popwhite minilm"]["val"]["log_loss"]
+    assert by_name["popbilinear minilm"]["test"]["mrr"] > by_name["popwhite minilm"]["test"]["mrr"]
+    assert popbilinear_cycle["challenger"]["name"] == "popbilinear minilm"
+    version = mlflow.MlflowClient().get_model_version_by_alias(train.REGISTERED_MODEL, "challenger")
+    assert version.tags["model_type"] == "popbilinear" and version.tags[popularity.INPUTS_TAG] == popularity.INPUTS
+    assert popularity.for_version(version) is not None
+    run = mlflow.get_run(by_name["popbilinear minilm"]["run_id"])
+    assert int(run.data.params["trained_parameters"]) == 2 * 384 * 4
+    assert int(run.data.params["parameters"]) == 2 * 384 * 4 + 384 + 2
+
+    model = mlflow.pyfunc.load_model(f"models:/{train.REGISTERED_MODEL}@challenger")
+    assert tuple(model.metadata.signature.inputs.inputs[0].shape) == (-1, 11, 385)
+    rng = np.random.default_rng(2)
+    x = rng.random((3, 11, 385), dtype=np.float32)
+    x[:, 0, 384] = 0
+    scores = np.asarray(model.predict(x))
+    other_black = x.copy()
+    other_black[:, 0, :384] = rng.random((3, 384), dtype=np.float32)
+    assert not np.allclose(np.asarray(model.predict(other_black)), scores, atol=1e-4)
+    more_popular = x.copy()
+    more_popular[:, 1, 384] += 1.0
+    assert np.all(np.asarray(model.predict(more_popular))[:, 0] > scores[:, 0])
+
+
+def test_popbilinear_starts_at_popwhite_and_keeps_it_frozen():
+    torch = pytest.importorskip("torch")
+    gen = torch.Generator().manual_seed(0)
+    dim, n = 8, 200
+    x = torch.randn(n, 11, dim + 1, generator=gen)
+    x[:, 0, dim] = 0
+    # The played card: the one most aligned with the black card (a pure black x white signal).
+    y = torch.einsum("nd,nhd->nh", x[:, 0, :dim], x[:, 1:, :dim]).argmax(dim=-1)
+    data = {"train": (x[:150], y[:150]), "val": (x[150:], y[150:])}
+    base, _, _ = train.fit_popwhite(data["train"], data["val"], dim, train.CONFIGS["popwhite"])
+    start = train.make_popbilinear(base, dim, torch.zeros(dim), rank=2)
+    with torch.no_grad():
+        assert torch.equal(start(x), base(x)), "Q starts at zero"
+
+    config = train.TrainConfig(lr=1e-2, weight_decay=0, max_epochs=300, patience=50, rank=2)
+    model, _, best_epoch = train.fit_popbilinear(data["train"], data["val"], dim, config)
+    assert best_epoch > 1
+    for name, value in base.state_dict().items():  # same seed and data: the same popwhite, still unchanged
+        assert torch.equal(model.popwhite.state_dict()[name], value), name
+    loss = torch.nn.functional.cross_entropy
+    with torch.no_grad():
+        assert loss(model(x[150:]), y[150:]) < loss(base(x[150:]), y[150:]) - 0.1
