@@ -10,6 +10,11 @@ made for this report on snapshot `2026-11-19_0a59741e8a66` (section 7).
 
 ---
 
+> **Update 2026-12-01:** this report is a snapshot of 2026-11-20. Later results, corrections and the list of what
+> not to repeat are in the [experiment log](experiments.md). **The main correction:** the picks do contain a
+> black × white effect, and the notebook 01 and 02 results behind "the black card adds nothing" may have been
+> held back by too much weight decay. The champion is now `popwhite`, no longer v6.
+
 ## 1. Summary
 
 - **The task:** a player holds 10 white cards and sees a one-blank black card. Predict which card they
@@ -319,6 +324,7 @@ Paired-bootstrap verdicts (vs popularity, or vs pipeline e5, over games):
 - Pipeline models vs popularity: **not significant** (val +0.011, 95% CI [−0.014, +0.037]).
 - **Popularity + white text: significant but small** (val +0.027, test +0.019, lower CI bound ≈ +0.002).
 - **Bilinear rank > 0 vs rank 0: no measurable gain.** The black card adds nothing the embeddings can express.
+  *(Corrected 2026-12-01: not reliable, see the [experiment log](experiments.md#what-this-changes-in-the-older-conclusions).)*
 - Filled sentence alone < popularity; with popularity ≈ popularity + white.
 - e5-base vs e5-small: ±0. A bigger general encoder doesn't help.
 - huSpaCy: −0.021 to −0.043 on test, significantly worse in 3 of 4 variants.
@@ -408,7 +414,8 @@ Does more data help? Full set vs a 25% subset, same model, same test picks (thre
    prior for rarely seen cards (the 12.5% column), and popularity is better for well-seen ones. The model
    that combines them, plus a position term, is the best found so far, and it still improves with data.
 4. **Still no black-card signal.** None of the gains above uses the black card. Section 6.2 already showed
-   the black × white interaction adds nothing with frozen embeddings.
+   the black × white interaction adds nothing with frozen embeddings. *(Corrected 2026-12-01: the picks do
+   contain such a signal, see the [experiment log](experiments.md#08--is-there-a-black-card-signal-5011dbe5).)*
 
 ---
 

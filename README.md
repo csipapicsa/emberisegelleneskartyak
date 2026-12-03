@@ -69,7 +69,8 @@ flowchart LR
   brand-new cards, 5 games at once, 3.9 s against the shortest round timer of 15 s.
 
 Details: [docs/ml/computer-player.md](docs/ml/computer-player.md) (plan, data policy, results, lessons),
-[docs/ml/roadmap.md](docs/ml/roadmap.md) (the lifecycle and its milestones).
+[docs/ml/roadmap.md](docs/ml/roadmap.md) (the lifecycle and its milestones),
+[docs/ml/experiments.md](docs/ml/experiments.md) (what has been tried on the model, and what not to repeat).
 
 ## Architecture
 
