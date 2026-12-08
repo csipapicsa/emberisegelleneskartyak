@@ -1,0 +1,45 @@
+name: Dependabot auto-merge
+
+# Merges a Dependabot PR (patch/minor pip and GitHub Actions updates) once all its checks have passed, then
+# dispatches CI and the image workflows on main so the merge commit is published. The rules and the reason
+# for the dispatch are in scripts/dependabot_automerge.py.
+#
+# workflow_run always runs this file, and the checkout below, from main: no code from the PR runs with the
+# write token.
+on:
+  workflow_run:
+    workflows: [CI, ML training image, MLflow image]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  # One run per PR at a time: the workflows above finish separately, and the second run must see the PR
+  # already merged rather than race the first.
+  group: dependabot-automerge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write       # merge
+      pull-requests: write  # merge
+      checks: read          # the PR's check runs
+      statuses: read
+      actions: write        # dispatch CI and the image workflows on main
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 scripts/dependabot_automerge.py "$SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
