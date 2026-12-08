@@ -8,6 +8,9 @@ updates:
     groups:
       python:
         update-types: [minor, patch]
+        # Its own PR, which scripts/dependabot_automerge.py leaves for a person: the client stays on the same
+        # version as the MLflow server (deploy/mlflow/Dockerfile), which Dependabot doesn't update.
+        exclude-patterns: [mlflow-skinny]
   - package-ecosystem: github-actions
     directory: /
     schedule:

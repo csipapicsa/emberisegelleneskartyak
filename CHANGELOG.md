@@ -9,6 +9,10 @@ The game has been live since April 2026; changes before this file are in the git
 ## [Unreleased]
 
 ### Added
+- Dependabot auto-merge: green patch/minor pip and GitHub Actions PRs are merged by
+  `scripts/dependabot_automerge.py`, which then dispatches CI and the image workflows on main so the merge
+  commit is published. Docker base image, major and `mlflow-skinny` updates stay manual. Dependabot security
+  updates are on.
 - `docs/architecture.md` (components, game engine state machine, data, interfaces, delivery), a docs index,
   an "Engineering decisions" section and the delivery pipeline in the README, `SECURITY.md` with private
   vulnerability reporting.

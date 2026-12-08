@@ -180,7 +180,8 @@ venv/bin/python -m ruff check server tests scripts ml notebooks
 CI (GitHub Actions) runs on every pull request, on pushes to `main` and weekly: lint, tests with a coverage
 gate, the ML tests, browser end-to-end tests against the production container image (three phones play a
 round; one phone plays the computer player), a secret scan over the full git history (gitleaks) and a
-dependency vulnerability audit (pip-audit). Dependabot opens weekly update PRs.
+dependency vulnerability audit (pip-audit). Dependabot opens weekly update PRs and security update PRs;
+patch and minor ones merge themselves once every check passes (`scripts/dependabot_automerge.py`).
 
 ## Project structure
 

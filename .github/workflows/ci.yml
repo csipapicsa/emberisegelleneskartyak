@@ -247,10 +247,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: docker logs app
       - name: Save the tested image for publishing
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         run: docker save "$IMAGE" | gzip > image.tar.gz
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         with:
           name: image
           path: image.tar.gz
@@ -259,8 +259,10 @@ jobs:
   publish:
     # Pushes the image tested in e2e to GitHub's container registry, only from main and only when every
     # check passed. The only job with write access (packages), and it runs no third-party code.
+    # workflow_dispatch counts too: scripts/dependabot_automerge.py dispatches it after merging, because a
+    # merge made with GITHUB_TOKEN creates no push event.
     needs: [lint, test, ml, audit, secret-scan, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
