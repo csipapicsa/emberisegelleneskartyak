@@ -6,7 +6,7 @@
 #   docker run -p 127.0.0.1:8010:8010 -v ./data:/data emberisegellenes
 #
 # The base image is pinned by digest, so a rebuild of the same commit uses the same Python.
-FROM docker.io/library/python:3.11-slim-bookworm@sha256:e8c69d86735f6df3efa06b324694fe51f0422785f83a3bd463052636c2421944
+FROM docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
