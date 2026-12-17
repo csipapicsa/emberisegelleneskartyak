@@ -37,8 +37,16 @@ UserNS=keep-id:uid=10001,gid=10001
 Volume=/srv/eek/staging:/data:Z
 EnvironmentFile=/etc/eek/staging.env
 
-# "Started" means /healthz answered 200 (the image's HEALTHCHECK), not just "process running".
-# This is what lets auto-update notice a broken image and roll back.
+# "Started" means /healthz answered 200, not just "process running": this is what lets auto-update notice a
+# broken image and roll back. The check is set here, not only in the image: CI pushes OCI images (since
+# 2026-11-14), and podman ignores an OCI image's HEALTHCHECK, so without these lines every new image failed with
+# 'sdnotify policy "healthy" requires a healthcheck' and staging rolled back every 5 minutes. Same values as
+# the Dockerfile's HEALTHCHECK (tests/test_deploy_healthcheck.py keeps them in step).
+HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz', timeout=4)"
+HealthInterval=30s
+HealthTimeout=5s
+HealthStartPeriod=10s
+HealthRetries=3
 Notify=healthy
 HealthOnFailure=kill
 
