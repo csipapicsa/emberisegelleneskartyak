@@ -35,7 +35,7 @@ jobs:
       statuses: read
       actions: write        # dispatch CI and the image workflows on main
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: python3 scripts/dependabot_automerge.py "$SHA"
