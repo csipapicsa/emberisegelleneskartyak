@@ -105,6 +105,8 @@ Daily at 03:05 (`emberisegellenes-db-backup.timer` → `scripts/backup_databases
 ## Measuring voice chat use (Claude, next time)
 
 Question: do players actually hear each other (not button presses, not their own microphone)?
+Design notes for the wider monitoring (transfer, direct vs relay, per-room rows, dashboard):
+[features/voice-monitoring.md](features/voice-monitoring.md).
 
 - [ ] Client (`static/js/voice.js`), receiving side only: `getStats()` inbound-rtp `audioLevel` /
       `totalAudioEnergy` every ~10 s; "heard" = audible incoming sound while the page is in the foreground
