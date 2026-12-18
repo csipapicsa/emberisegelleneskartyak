@@ -706,9 +706,9 @@ mdurl==0.1.2 \
     # via
     #   -c requirements-dev.txt
     #   markdown-it-py
-mlflow-skinny==3.17.2 \
-    --hash=sha256:31be9190494212ccd94774170fd06f6fe04d209aae3923eefd16f9bf7830d63c \
-    --hash=sha256:5f2a0812d019a8f517a58f1377922f75af4f42832be30c8f1441005b51288596
+mlflow-skinny==3.18.1 \
+    --hash=sha256:41165c6d2c631931928f36b696a9ce784de499c17c381b0ee1fde9db7fec957a \
+    --hash=sha256:a1ee1382a4e49b032f3df6dda4ac7f858482df7eab845b081bcdb371d50c61bd
     # via -r requirements-ml.in
 mpmath==1.3.0 \
     --hash=sha256:7a28eb2a9774d00c7bc92411c19a89209d5da7c4c9a9e227be8330a23a25b91f \
@@ -1133,6 +1133,10 @@ python-dotenv==1.2.4 \
     # via
     #   -c requirements-dev.txt
     #   mlflow-skinny
+python-multipart==0.0.37 \
+    --hash=sha256:d5b93904aa435d764f9fe8136daf870671aeaba51655be8c1112131bfe8369cd \
+    --hash=sha256:fb853e2f2e160cd6139a296c638bb656ab78c5fd37ae07b73e50801b7d936808
+    # via mlflow-skinny
 pyyaml==6.0.3 \
     --hash=sha256:00c4bdeba853cc34e7dd471f16b4114f4162dc03e6b7afcc2128711f0eca823c \
     --hash=sha256:0150219816b6a1fa26fb4699fb7daa9caf09eb1999f3b70fb6e786805e80375a \
