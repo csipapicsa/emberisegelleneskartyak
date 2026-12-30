@@ -10,8 +10,11 @@
 | [privacy.md](operations/privacy.md) | how the privacy notice is implemented: pseudonyms, retention |
 | [../deploy/containers/](../deploy/containers/README.md) | staging and production containers: setup and day-to-day commands |
 | **features/** | |
+| [admin.md](features/admin.md) | the admin pages: start page and login |
 | [analytics.md](features/analytics.md) | internal usage statistics and the admin page |
+| [card-database.md](features/card-database.md) | uploading a new version of the official cards |
 | [card-ideas.md](features/card-ideas.md) | community card ideas, voting and moderation |
+| [news.md](features/news.md) | the front page's news and its admin page |
 | [voice.md](features/voice.md) | WebRTC voice chat design |
 | [ads/](features/ads/plan.md) | ad slot and analytics rollout plan (the privacy notice text itself is the site's Hungarian copy) |
 | **ml/** | |

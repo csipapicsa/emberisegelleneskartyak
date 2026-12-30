@@ -59,6 +59,10 @@ stateDiagram-v2
 | [deck.py](../server/deck.py), [card_seen.py](../server/card_seen.py) | deck building, least-seen weighted shuffle |
 | [db.py](../server/db.py), [edition_display.py](../server/edition_display.py) | card packs from the read-only card database |
 | [messages_db.py](../server/messages_db.py) | message wall, contact form, community card ideas and votes, card feedback |
+| [news.py](../server/news.py) | the front page's news |
+| [card_upload.py](../server/card_upload.py) | checking, comparing and publishing a new card database |
+| [admin_ideas.py](../server/admin_ideas.py), [admin_cards.py](../server/admin_cards.py), [admin_news.py](../server/admin_news.py) | the admin pages for card ideas, the card database and news |
+| [admin_home.py](../server/admin_home.py), [admin_auth.py](../server/admin_auth.py), [admin_pages.py](../server/admin_pages.py) | the admin start page, login, shared style and script (see [features/admin.md](features/admin.md)) |
 | [chat_db.py](../server/chat_db.py) | per-room chat, deleted with the room |
 | [analytics.py](../server/analytics.py) | internal usage events for the admin statistics page |
 | [gameplay_log.py](../server/gameplay_log.py) | anonymous log of every round's decisions (see [ml/](ml/)) |
@@ -74,9 +78,9 @@ code can be replaced without touching it.
 
 | File | Contents | Written by | Kept |
 |---|---|---|---|
-| `database/card_master.db` | cards, translations, packs | built offline, uploaded as a file; the app only reads it | until replaced |
+| `database/card_master.db` | cards, translations, packs | built offline, uploaded whole at `/admin/cards` ([card-database.md](features/card-database.md)) | until replaced; the last 5 versions in `database/versions/` |
 | `database/card_seen.db` | how often each card was shown | the deck, flushed every minute | always |
-| `messages.db` | message wall, contact messages, card ideas and their votes, card feedback | API endpoints | 30 days to 5 years, per type |
+| `messages.db` | message wall, contact messages, card ideas, their votes and the admin's changes, card feedback, news | API endpoints, `/admin/ideas`, `/admin/news` | 30 days to 5 years, per type |
 | `chat.db` | room chat | WebSocket handler | until the room closes |
 | `analytics.db` | usage events (pseudonymous) | game and API | 90 days |
 | `gameplay.db` | anonymous decisions of every round | background writer thread | always (no identifiers) |
@@ -98,8 +102,8 @@ periods are enforced in code and match the public privacy notice (`/adatkezeles`
   chat.
 
 **HTTP:** the pages, `/api/session`, `/api/room` and `/api/rooms` (lobby), `/api/editions` (packs),
-`/api/card-ideas`, `/api/card-feedback`, `/api/cards/search`, `/api/print`, `/api/voice/credentials`,
-`/healthz` (readiness and running commit), and `/admin/stats` behind HTTP Basic Auth.
+`/api/news`, `/api/card-ideas`, `/api/card-feedback`, `/api/cards/search`, `/api/print`, `/api/voice/credentials`,
+`/healthz` (readiness and running commit), and the admin pages under `/admin/` behind a login.
 
 ## Delivery
 

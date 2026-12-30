@@ -5,7 +5,8 @@ sample card database, so the run gets its own databases and never touches the wo
 card database next to it).
 
 With EEK_E2E_BASE_URL set, the tests run against that server instead of starting one; CI uses this to
-test the container image itself. That server must have the sample cards and no secrets configured.
+test the container image itself. That server must have the sample cards, EEK_ADMIN_STATS_KEY set to ADMIN_KEY,
+and no other secrets configured.
 EEK_E2E_DATA_DIR tells the tests where that server's data directory is, so they can check what it wrote.
 
 Computer players need a model service: the local server gets tests/e2e/fake_model.py on a free port
@@ -30,6 +31,7 @@ import pytest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REQUIRED = os.environ.get("EEK_E2E_REQUIRED") == "1"
+ADMIN_KEY = "e2e-admin"  # opens /admin/ on the throwaway test server only; the same value is in ci.yml
 
 
 def _unavailable(reason: str) -> None:
@@ -65,9 +67,9 @@ def server(tmp_path_factory) -> Iterator[tuple[str, Path | None]]:
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
     log_path = data_dir / "uvicorn.log"
-    # No privacy/TURN/admin secrets: IP-based features, voice and /admin/stats stay off, as in a fresh clone.
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("EEK_PRIVACY_HMAC_SECRET", "TURN_SECRET", "EEK_ADMIN_STATS_KEY")}
+    # No privacy/TURN secrets: IP-based features and voice stay off, as in a fresh clone.
+    env = {k: v for k, v in os.environ.items() if k not in ("EEK_PRIVACY_HMAC_SECRET", "TURN_SECRET")}
+    env["EEK_ADMIN_STATS_KEY"] = ADMIN_KEY
     env["EEK_DATA_DIR"] = str(data_dir)
     env["EEK_MODEL_URL"] = f"http://127.0.0.1:{model.server_address[1]}"
     with open(log_path, "w") as log:
@@ -144,3 +146,22 @@ def new_player(browser, server_url):
     for ctx in contexts:
         ctx.close()
     assert page_errors == [], "uncaught JavaScript errors"
+
+
+@pytest.fixture
+def admin_page(browser, server_url):
+    """A phone that logged in on /admin/login. Uncaught errors and refused scripts fail the test."""
+    ctx = browser.new_context(base_url=server_url, viewport={"width": 390, "height": 844})
+    page = ctx.new_page()
+    page.set_default_timeout(10_000)
+    page.goto("/admin/")
+    page.locator("[name=password]").fill(ADMIN_KEY)
+    page.locator("button").click()
+    page.wait_for_url(f"{server_url}/admin/")
+    errors = []   # from here on: the front page's blocked analytics script and wrong passwords aren't errors
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    page.errors = errors
+    yield page
+    ctx.close()
+    assert errors == []

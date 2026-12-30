@@ -8,7 +8,20 @@ The game has been live since April 2026; changes before this file are in the git
 
 ## [Unreleased]
 
+### Security
+- Players' nicknames are escaped on `/admin/stats`. A nickname with HTML in it could run a script in the admin's
+  browser.
+
 ### Added
+- `/admin/cards`: upload a new card database, see what it changes for players, publish it without a restart, or go
+  back to one of the last five versions.
+- `/admin/`: a start page with a button for every admin page, and a login the browser keeps for 30 days instead of
+  HTTP Basic Auth. A logged-in browser gets an "Admin" button on the front page.
+- `/admin/news`: add, correct and delete the front page's news. They moved from `static/news.json`, which only a
+  release could change, to `messages.db`; changes are live at once.
+- `/admin/ideas`: approve, reject and correct the players' card ideas in the live database, instead of editing
+  `messages.db` by hand. Every change is recorded with the old values. The admin login now locks an IP address
+  out after ten wrong passwords.
 - Dependabot auto-merge: green patch/minor pip and GitHub Actions PRs are merged by
   `scripts/dependabot_automerge.py`, which then dispatches CI and the image workflows on main so the merge
   commit is published. Docker base image, major and `mlflow-skinny` updates stay manual. Dependabot security
@@ -49,6 +62,8 @@ The game has been live since April 2026; changes before this file are in the git
   only the direct dependencies were pinned. The lock file moves them to fixed versions.
 
 ### Changed
+- The daily database backups run in containers from the production image, with read-only access to the data and no
+  network, instead of a script from the server's checkout.
 - `docs/` reorganized into operations/, features/, ml/ and worklogs/; the outdated June specification and
   progress notes moved to the worklogs as history. Removed a Python script saved as `docs/analitika.md` and the
   empty `server/feedback.py`.

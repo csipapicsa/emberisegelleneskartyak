@@ -1,0 +1,38 @@
+# Back up the MLflow databases (runs, registry, users). Started by eek-backup-mlflow.timer
+# (../systemd/user/), runs for a few seconds and exits; the copies go to /srv/eek/backups/mlflow, kept 30 days.
+#
+# The game's own image, at the version production runs: it already contains scripts/backup_databases.py, so
+# there is no second image to build, scan and update. No AutoUpdate here: eek-prod.container pulls :prod.
+#
+# The data is mounted read-only and WITHOUT :Z or :z. Those would relabel the folder for this container and
+# lock the running one out of its own databases (what took production down on 2026-12-06), so SELinux
+# separation is switched off for this container instead. It has no network, so it can't send anything out.
+#
+# The SQLite databases only. Artifacts (models, plots) are not copied: every model can be rebuilt from its
+# run's commit, data snapshot and training image, and copying them daily would fill the disk.
+#
+# Rootless podman under the `eek` user. Installed root-owned:
+#   /etc/containers/systemd/users/<uid of eek>/eek-backup-mlflow.container
+# docs/operations/backups.md.
+[Unit]
+Description=Back up the MLflow databases (runs, registry, users)
+
+[Container]
+ContainerName=eek-backup-mlflow
+Image=ghcr.io/csipapicsa/emberisegelleneskartyak:prod
+Exec=python scripts/backup_databases.py --project-root /data --backup-dir /backups
+
+UserNS=keep-id:uid=10001,gid=10001
+Volume=/srv/eek/mlflow:/data:ro
+Volume=/srv/eek/backups/mlflow:/backups
+SecurityLabelDisable=true
+Network=none
+LogDriver=journald
+
+DropCapability=all
+NoNewPrivileges=true
+ReadOnly=true
+
+[Service]
+Type=oneshot
+TimeoutStartSec=600

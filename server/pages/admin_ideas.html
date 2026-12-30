@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kártyaötletek – Admin</title>
+<style nonce="__NONCE__">
+__ADMIN_CSS__
+  .tabs{display:flex;gap:8px;margin-bottom:16px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1}
+  .tabs button{flex:1;padding:10px 6px;border-radius:8px;border:2px solid var(--line);background:var(--panel);color:var(--muted);font-weight:700;font-size:.82rem}
+  .tabs button[aria-pressed=true]{border-color:var(--text);color:var(--text)}
+  .idea{border-radius:12px;padding:14px;margin-bottom:12px;border:2px solid var(--text)}
+  .idea.white{background:#fff;color:#111}
+  .idea.black{background:#000;color:#fff}
+  .meta{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;opacity:.75;margin-bottom:8px}
+  .meta .status{margin-left:auto;font-weight:800}
+  textarea{display:block;width:100%;resize:none;overflow:hidden;background:transparent;border:1px dashed currentColor;border-radius:8px;padding:10px;font-weight:700;font-size:1rem;line-height:1.4}
+  .fields{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:.85rem}
+  .fields select,.fields button{background:var(--panel);color:var(--text);border:1px solid #777;border-radius:8px;padding:8px 10px}
+  .hint{color:var(--amber);font-weight:700}
+  .white .error{color:var(--red)}
+  .white .hint{color:#8a5a00}
+</style>
+</head>
+<body>
+<h1>Kártyaötletek</h1>
+__ADMIN_NAV__
+<nav class="tabs" id="tabs"></nav>
+<main id="list"><p class="empty">Betöltés…</p></main>
+
+<script nonce="__NONCE__">
+__ADMIN_JS__
+// ── This page ──
+const STATUS = {pending: 'Várakozó', approved: 'Elfogadott', rejected: 'Elutasított'};
+const BLANK = '________';
+const listEl = document.getElementById('list');
+const tabsEl = document.getElementById('tabs');
+let ideas = [];
+let tab = 'pending';
+
+function message(text) {
+  listEl.replaceChildren(el('p', {className: 'empty', textContent: text}));
+}
+
+function renderTabs() {
+  tabsEl.replaceChildren(...Object.entries(STATUS).map(([status, label]) => {
+    const count = ideas.filter(i => i.status === status).length;
+    const button = el('button', {type: 'button', textContent: `${label} (${count})`});
+    button.dataset.status = status;
+    button.setAttribute('aria-pressed', String(status === tab));
+    button.onclick = () => { tab = status; renderTabs(); renderList(); };
+    return button;
+  }));
+}
+
+function renderList() {
+  const shown = ideas.filter(i => i.status === tab);
+  if (!shown.length) return message('Nincs ilyen ötlet.');
+  listEl.replaceChildren(...shown.map(ideaCard));
+  listEl.querySelectorAll('textarea').forEach(fitHeight);
+}
+
+function ideaCard(idea) {
+  const card = el('article', {className: `idea ${idea.card_type}`});
+  card.dataset.id = idea.id;
+
+  const text = el('textarea', {value: idea.text, rows: 1});
+  text.setAttribute('aria-label', 'Kártyaszöveg');
+  const original = text.value;  // after the browser normalised the line breaks
+
+  const type = el('select', {}, new Option('Fehér', 'white'), new Option('Fekete', 'black'));
+  type.setAttribute('aria-label', 'Kártyatípus');
+  type.value = idea.card_type;
+
+  const pick = el('select', {className: 'pick'}, ...[1, 2, 3].map(n => new Option(`${n} fehér lap`, n)));
+  pick.setAttribute('aria-label', 'Hány fehér lap kell');
+  pick.value = idea.number_of_white_cards;
+
+  const blank = el('button', {type: 'button', className: 'blank', textContent: '+ üres hely'});
+  const hint = el('span', {className: 'hint'});
+  const save = el('button', {type: 'button', className: 'save', textContent: 'Mentés'});
+  const approve = el('button', {type: 'button', className: 'approve', textContent: 'Elfogad'});
+  const reject = el('button', {type: 'button', className: 'reject', textContent: 'Elutasít'});
+  const reopen = el('button', {type: 'button', className: 'reopen', textContent: 'Vissza a várakozókhoz'});
+  const error = el('p', {className: 'error', hidden: true});
+  error.setAttribute('role', 'alert');
+
+  approve.hidden = idea.status === 'approved';
+  reject.hidden = idea.status === 'rejected';
+  reopen.hidden = idea.status === 'pending';
+
+  function edits() {
+    const changed = {};
+    if (text.value !== original) changed.text = text.value;
+    if (type.value !== idea.card_type) changed.card_type = type.value;
+    if (type.value === 'black' && Number(pick.value) !== idea.number_of_white_cards) {
+      changed.number_of_white_cards = Number(pick.value);
+    }
+    return changed;
+  }
+
+  function refresh() {
+    const black = type.value === 'black';
+    card.classList.toggle('black', black);
+    card.classList.toggle('white', !black);
+    pick.hidden = blank.hidden = !black;
+    const blanks = (text.value.match(/_+/g) || []).length;
+    hint.textContent = `${blanks} üres hely`;
+    hint.hidden = !black || blanks === 0 || blanks === Number(pick.value);
+    save.hidden = Object.keys(edits()).length === 0;
+  }
+
+  async function send(change) {
+    const buttons = card.querySelectorAll('button');
+    buttons.forEach(b => { b.disabled = true; });
+    error.hidden = true;
+    try {
+      const updated = await request(`/admin/api/ideas/${idea.id}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(change),
+      });
+      ideas = ideas.map(i => i.id === updated.id ? updated : i);
+      renderTabs();
+      // The card stays where it is until the tab is opened again, so a wrong tap can be undone here.
+      const fresh = ideaCard(updated);
+      card.replaceWith(fresh);
+      fitHeight(fresh.querySelector('textarea'));
+    } catch (e) {
+      error.textContent = e.message;
+      error.hidden = false;
+      buttons.forEach(b => { b.disabled = false; });
+    }
+  }
+
+  blank.onclick = () => {
+    // Replaces the selected text; without a selection the first long gap (players mark a blank with
+    // spaces), and without a gap it goes to the cursor.
+    let [start, end] = [text.selectionStart, text.selectionEnd];
+    const gap = / {3,}/.exec(text.value);
+    let filler = BLANK;
+    if (start === end && gap) {
+      [start, end] = [gap.index, gap.index + gap[0].length];
+      filler = ` ${BLANK} `;
+    }
+    text.setRangeText(filler, start, end, 'end');
+    text.focus();
+    fitHeight(text);
+    refresh();
+  };
+  text.oninput = () => { fitHeight(text); refresh(); };
+  type.onchange = pick.onchange = refresh;
+  save.onclick = () => send(edits());
+  approve.onclick = () => send({...edits(), status: 'approved'});
+  reject.onclick = () => send({...edits(), status: 'rejected'});
+  reopen.onclick = () => send({...edits(), status: 'pending'});
+
+  card.append(
+    el('div', {className: 'meta'},
+      el('span', {textContent: `#${idea.id}`}),
+      el('span', {textContent: new Date(idea.created_at).toLocaleDateString('hu-HU')}),
+      el('span', {textContent: `👍 ${idea.likes}  👎 ${idea.dislikes}`}),
+      el('span', {className: 'status', textContent: STATUS[idea.status]})),
+    text,
+    el('div', {className: 'fields'}, type, pick, blank, hint),
+    el('div', {className: 'actions'}, approve, reject, reopen, save),
+    error);
+  refresh();
+  return card;
+}
+
+request('/admin/api/ideas')
+  .then(rows => { ideas = rows; renderTabs(); renderList(); })
+  .catch(e => message(e.message));
+</script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kártyacsomagok – Admin</title>
+<style nonce="__NONCE__">
+__ADMIN_CSS__
+  .box{background:var(--panel);border-radius:12px;padding:16px;margin-bottom:16px}
+  .box.review{border:2px solid var(--amber)}
+  h2{font-size:1.05rem;font-weight:800;margin-bottom:10px}
+  .muted{color:var(--muted);font-size:.85rem}
+  code{font-family:ui-monospace,Consolas,monospace}
+  input[type=file]{width:100%}
+  progress{width:100%;margin-top:12px;accent-color:var(--green)}
+  table{width:100%;border-collapse:collapse;font-size:.88rem;margin:10px 0}
+  td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+  td:last-child{text-align:right;padding-right:0}
+  details{border-top:1px solid var(--line);padding:10px 0}
+  summary{cursor:pointer;font-weight:700}
+  li{list-style:none;padding:8px 0;font-size:.88rem;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
+  .old{color:var(--muted);text-decoration:line-through}
+  .warn{color:var(--amber);font-weight:700}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0}
+</style>
+</head>
+<body>
+<h1>Kártyacsomagok</h1>
+__ADMIN_NAV__
+<section class="box"><h2>Élő verzió</h2><p id="live">Betöltés…</p><p class="muted" id="liveDetail"></p></section>
+<section class="box">
+  <h2>Új verzió</h2>
+  <input type="file" id="file" aria-label="card_master.db">
+  <progress id="progress" max="1" value="0" hidden></progress>
+  <p class="error" id="error" role="alert" hidden></p>
+</section>
+<section class="box review" id="review" hidden></section>
+<section class="box" id="versionsBox" hidden><h2>Korábbi verziók</h2><div id="versions"></div></section>
+
+<script nonce="__NONCE__">
+__ADMIN_JS__
+// ── This page ──
+const PIECE = 512 * 1024;
+const $ = id => document.getElementById(id);
+const when = iso => new Date(iso).toLocaleString('hu-HU', {dateStyle: 'medium', timeStyle: 'short'});
+const post = (url, body) => request(url, {
+  method: 'POST',
+  headers: {'Content-Type': 'application/json'},
+  body: body && JSON.stringify(body),
+});
+
+function showState(state) {
+  $('live').textContent = `${state.live.cards} kártya, ${state.live.packs} csomag`;
+  $('liveDetail').replaceChildren(
+    state.live.since ? `${when(state.live.since)} óta · ujjlenyomat: ` : 'Nincs kártyaadatbázis',
+    el('code', {textContent: state.live.fingerprint || ''}));
+  $('versionsBox').hidden = !state.versions.length;
+  $('versions').replaceChildren(...state.versions.map(version => {
+    const button = el('button', {type: 'button', textContent: 'Visszaállítás'});
+    button.onclick = () => run(async () => {
+      showReview(await post(`/admin/api/cards/versions/${version.name}/check`));
+    });
+    return el('div', {className: 'row actions'},
+      el('span', {}, `${when(version.until)}-ig élt · `, el('code', {textContent: version.fingerprint})), button);
+  }));
+}
+
+// One step at a time: everything is disabled while it runs, and its error is shown under the file field.
+async function run(step) {
+  const controls = document.querySelectorAll('button, input');
+  controls.forEach(c => { c.disabled = true; });
+  $('error').hidden = true;
+  try {
+    await step();
+  } catch (e) {
+    $('error').textContent = e.message;
+    $('error').hidden = false;
+    $('error').scrollIntoView({block: 'center'});
+  } finally {
+    $('progress').hidden = true;
+    controls.forEach(c => { c.disabled = false; });
+  }
+}
+
+async function upload(file) {
+  $('progress').hidden = false;
+  if (!file.size) throw new Error('Üres fájl');
+  for (let offset = 0; offset < file.size; offset += PIECE) {
+    $('progress').value = offset / file.size;
+    await request(`/admin/api/cards/upload?offset=${offset}`, {method: 'PUT', body: file.slice(offset, offset + PIECE)});
+  }
+  $('progress').removeAttribute('value');  // checking: no percentage
+  showReview(await post('/admin/api/cards/check'));
+}
+
+function cardLine(card) {
+  const pick = c => c.type === 'black' && c.pick > 1 ? ` (${c.pick} fehér lap)` : '';
+  const line = el('li', {}, `#${card.id} ${card.type === 'black' ? '⬛' : '⬜'} `);
+  if (card.before) line.append(el('span', {className: 'old', textContent: card.before.text + pick(card.before)}), '\n');
+  line.append(card.text + pick(card));
+  return line;
+}
+
+function cardList(title, change) {
+  if (!change.count) return el('p', {className: 'muted', textContent: `${title}: 0`});
+  const list = el('ul', {}, ...change.cards.map(cardLine));
+  const more = change.count - change.cards.length;
+  if (more) list.append(el('li', {className: 'muted', textContent: `… és még ${more}`}));
+  return el('details', {}, el('summary', {textContent: `${title}: ${change.count}`}), list);
+}
+
+function packRow(pack) {
+  const counts = p => p ? `${p[0]} fekete, ${p[1]} fehér` : '–';
+  const gone = !pack.after;
+  return el('tr', {className: gone ? 'warn' : ''},
+    el('td', {textContent: gone ? `${pack.name} – eltűnik` : pack.before ? pack.name : `${pack.name} – új`}),
+    el('td', {textContent: pack.before && pack.after ? `${counts(pack.before)} → ${counts(pack.after)}`
+                                                     : counts(pack.after || pack.before)}));
+}
+
+function showReview(summary) {
+  const publish = el('button', {type: 'button', id: 'publish', className: 'approve', textContent: 'Közzététel'});
+  const cancel = el('button', {type: 'button', textContent: 'Mégse'});
+  const same = !summary.packs.length && !summary.added.count && !summary.changed.count && !summary.removed.count;
+  publish.onclick = () => run(async () => {
+    showState(await post('/admin/api/cards/publish', {sha256: summary.sha256}));
+    closeReview();
+  });
+  cancel.onclick = closeReview;
+  $('review').replaceChildren(
+    el('h2', {textContent: 'Mi változik?'}),
+    el('p', {className: 'muted'}, `${summary.cards} kártya · ujjlenyomat: `,
+      el('code', {textContent: summary.sha256.slice(0, 8)})),
+    ...(same ? [el('p', {textContent: 'A játékosoknak semmi.'})] : [
+      el('table', {}, el('tbody', {}, ...summary.packs.map(packRow))),
+      cardList('Új kártya', summary.added),
+      cardList('Módosult', summary.changed),
+      cardList('Kikerül', summary.removed),
+    ]),
+    el('div', {className: 'actions'}, publish, cancel));
+  $('review').hidden = false;
+  $('review').scrollIntoView({block: 'start'});
+}
+
+function closeReview() {
+  $('review').hidden = true;
+  $('review').replaceChildren();
+  $('file').value = '';
+}
+
+$('file').onchange = () => {
+  const file = $('file').files[0];
+  $('review').hidden = true;
+  if (file) run(() => upload(file));
+};
+request('/admin/api/cards').then(showState).catch(e => { $('live').textContent = e.message; });
+</script>
+</body>
+</html>

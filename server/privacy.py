@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import os
+
+from fastapi import Request
 
 PRIVACY_HMAC_SECRET_ENV = "EEK_PRIVACY_HMAC_SECRET"
 
@@ -30,3 +33,16 @@ def pseudonymize_ip(ip: str, purpose: str) -> str:
         )
     message = f"{purpose}:{ip.strip()}".encode()
     return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+def client_ip(request: Request) -> str | None:
+    """Read the client IP from nginx's single, sanitised forwarding header."""
+    candidate = request.headers.get("x-real-ip")
+    if not candidate and request.client:
+        candidate = request.client.host
+    if not candidate:
+        return None
+    try:
+        return str(ipaddress.ip_address(candidate.strip()))
+    except ValueError:
+        return None

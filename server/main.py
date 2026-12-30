@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import hmac
-import ipaddress
+import html
 import json
 import logging
 import os
@@ -14,15 +13,29 @@ import string
 import time
 from collections import deque
 from contextlib import asynccontextmanager, suppress
-from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
-from server import bot, card_search, card_seen, chat_db, edition_display, gameplay_log, metrics, print_cards
+from server import (
+    admin_cards,
+    admin_home,
+    admin_ideas,
+    admin_news,
+    admin_pages,
+    bot,
+    card_search,
+    card_seen,
+    chat_db,
+    edition_display,
+    gameplay_log,
+    metrics,
+    news,
+    print_cards,
+)
 from server import game as game_logic
+from server.admin_auth import require_admin
 from server.analytics import get_stats, log_event
 from server.db import (
     get_cards_for_edition,
@@ -48,6 +61,7 @@ from server.messages_db import (
 from server.messages_db import ensure_tables as ensure_msg_tables
 from server.messages_db import get_conn as get_msg_conn
 from server.privacy import PrivacyConfigurationError, pseudonymize_ip
+from server.privacy import client_ip as _client_ip
 from server.room import Player, all_rooms, create_room, delete_room, get_room, room_of_player
 from server.session import create_or_get_session
 from server.voice import check_ice_rate, generate_turn_credentials, validate_signal
@@ -166,6 +180,7 @@ async def lifespan(app: FastAPI):
     startup_conn = get_msg_conn()
     try:
         ensure_msg_tables(startup_conn, migrate_legacy_votes=True)
+        news.ensure_table(startup_conn)
         purge_expired_data(startup_conn)
         startup_conn.commit()
     finally:
@@ -649,6 +664,16 @@ _EMAIL_RE = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{1,64}$')
 _UUID_RE  = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 CARD_IDEA_MAX_BODY_BYTES = 4096
 
+@app.get("/api/news")
+def api_news():
+    """The front page's news, newest first."""
+    conn = get_msg_conn()
+    try:
+        return news.list_news(conn)
+    finally:
+        conn.close()
+
+
 @app.post("/api/contact")
 async def api_contact(body: dict):
     name    = str(body.get("name",    "")).strip()[:100]
@@ -712,19 +737,6 @@ async def api_card_ideas(request: Request):
     if not saved:
         raise HTTPException(400, "A kártyaszöveg megadása kötelező")
     return {"ok": True}
-
-
-def _client_ip(request: Request) -> str | None:
-    """Read the client IP from nginx's single, sanitised forwarding header."""
-    candidate = request.headers.get("x-real-ip")
-    if not candidate and request.client:
-        candidate = request.client.host
-    if not candidate:
-        return None
-    try:
-        return str(ipaddress.ip_address(candidate.strip()))
-    except ValueError:
-        return None
 
 
 @app.get("/api/card-ideas")
@@ -1278,33 +1290,15 @@ async def _handle_message(session_id: str, room_code: str, msg: dict) -> None:
                 await manager.send(room_code, target_sid, {"event": "voice_ready", "from": session_id})
 
 
-# ── Admin stats ───────────────────────────────────────────────────────────────
+# ── Admin pages ───────────────────────────────────────────────────────────────
 
-ADMIN_STATS_KEY_ENV = "EEK_ADMIN_STATS_KEY"
-
-
-def _admin_key_ok(key: str) -> bool:
-    """True if `key` matches the configured admin key.
-
-    Fails closed: with no key configured the stats page is never served, so a
-    server missing the env file can't be opened with an empty password.
-    """
-    expected = os.environ.get(ADMIN_STATS_KEY_ENV, "")
-    return bool(expected) and hmac.compare_digest(key.encode(), expected.encode())
+app.include_router(admin_home.router)
+app.include_router(admin_ideas.router)
+app.include_router(admin_cards.router)
+app.include_router(admin_news.router)
 
 
-# The key travels as the HTTP Basic Auth password, in the Authorization header.
-# A query parameter (?key=...) would be written to the nginx and uvicorn access
-# logs and the browser history; headers are not. Any username is accepted.
-_admin_basic = HTTPBasic(auto_error=False)
-
-
-def _require_admin(credentials: Annotated[HTTPBasicCredentials | None, Depends(_admin_basic)]) -> None:
-    if credentials is None or not _admin_key_ok(credentials.password):
-        raise HTTPException(401, "Unauthorized", headers={"WWW-Authenticate": 'Basic realm="Statisztika"'})
-
-
-@app.get("/admin/stats", response_class=HTMLResponse, dependencies=[Depends(_require_admin)])
+@app.get("/admin/stats", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
 async def admin_stats():
     s = get_stats()
     c = s["counts"]
@@ -1345,11 +1339,11 @@ async def admin_stats():
         label = event_labels.get(e["event_type"], e["event_type"])
         ts    = e["ts"][:16].replace("T", " ")
         room  = e["room_code"] or "—"
-        user  = e["username"] or "—"
+        user  = html.escape(e["username"] or "—")  # players choose it
         pc    = e["player_count"] if e["player_count"] is not None else "—"
         recent_rows += f"<tr><td>{ts}</td><td>{label}</td><td>{room}</td><td>{user}</td><td>{pc}</td></tr>"
 
-    html = f"""<!DOCTYPE html>
+    page = f"""<!DOCTYPE html>
 <html lang="hu">
 <head>
 <meta charset="UTF-8">
@@ -1360,8 +1354,7 @@ async def admin_stats():
   :root{{--bg:#0a0a0a;--card:#2a2a2a;--card2:#3d3d3d;--text:#f5f5f5;--muted:#888;--accent:#e8e8e8;--green:#27ae60;--font:'Segoe UI',system-ui,sans-serif}}
   body{{background:var(--bg);color:var(--text);font-family:var(--font);padding:24px 16px;max-width:960px;margin:0 auto}}
   h1{{font-size:1.4rem;font-weight:800;margin-bottom:4px}}
-  .subtitle{{color:var(--muted);font-size:.85rem;margin-bottom:28px}}
-  .section-label{{font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}}
+{admin_pages.nav_css()}  .section-label{{font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}}
   .stat-grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:28px}}
   .stat-card{{background:var(--card);border-radius:12px;padding:18px 16px}}
   .stat-num{{font-size:2rem;font-weight:800;line-height:1}}
@@ -1384,7 +1377,7 @@ async def admin_stats():
 </head>
 <body>
 <h1>Statisztika</h1>
-<p class="subtitle">Csak neked — <a href="" style="color:var(--muted)">frissítés</a></p>
+{admin_pages.nav("/admin/stats")}
 
 <div class="section-label">Összesített</div>
 <div class="stat-grid">
@@ -1424,7 +1417,12 @@ async def admin_stats():
 </div>
 </body>
 </html>"""
-    return HTMLResponse(html)
+    # No script runs on this page, whatever text ends up in it.
+    return HTMLResponse(page, headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; "
+                                   "frame-ancestors 'none'",
+        "Cache-Control": "no-store",
+    })
 
 
 # ── Static files ──────────────────────────────────────────────────────────────
