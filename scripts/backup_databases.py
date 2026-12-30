@@ -5,9 +5,9 @@ Backups are written below ``backups/`` (or ``--backup-dir``) and files older
 than the configured retention window are removed.  SQLite's backup API is used rather than a raw
 file copy, so a live database can be backed up safely while the site runs.
 
-Runs on the host's own Python (3.9 on this server: the systemd units use /usr/bin/python3, and the eek
-service user has no virtualenv), so it must stay compatible with it; tests/test_backup_databases.py
-checks that when python3.9 is installed.
+Runs daily in the production image (deploy/containers/eek-backup-*.container) and by hand on the host's own
+Python (3.9 on this server), so it must stay compatible with both; tests/test_backup_databases.py checks
+3.9 when it is installed.
 """
 from __future__ import annotations
 

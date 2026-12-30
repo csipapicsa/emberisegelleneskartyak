@@ -1,0 +1,35 @@
+# Back up the game's production databases. Started by eek-backup-prod.timer
+# (../systemd/user/), runs for a few seconds and exits; the copies go to /srv/eek/backups/prod, kept 30 days.
+#
+# The game's own image, at the version production runs: it already contains scripts/backup_databases.py, so
+# there is no second image to build, scan and update. No AutoUpdate here: eek-prod.container pulls :prod.
+#
+# The data is mounted read-only and WITHOUT :Z or :z. Those would relabel the folder for this container and
+# lock the running one out of its own databases (what took production down on 2026-12-06), so SELinux
+# separation is switched off for this container instead. It has no network, so it can't send anything out.
+#
+# Rootless podman under the `eek` user. Installed root-owned:
+#   /etc/containers/systemd/users/<uid of eek>/eek-backup-prod.container
+# docs/operations/backups.md.
+[Unit]
+Description=Back up the game's production databases
+
+[Container]
+ContainerName=eek-backup-prod
+Image=ghcr.io/csipapicsa/emberisegelleneskartyak:prod
+Exec=python scripts/backup_databases.py --project-root /data --backup-dir /backups
+
+UserNS=keep-id:uid=10001,gid=10001
+Volume=/srv/eek/prod:/data:ro
+Volume=/srv/eek/backups/prod:/backups
+SecurityLabelDisable=true
+Network=none
+LogDriver=journald
+
+DropCapability=all
+NoNewPrivileges=true
+ReadOnly=true
+
+[Service]
+Type=oneshot
+TimeoutStartSec=600
