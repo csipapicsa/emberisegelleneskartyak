@@ -129,9 +129,16 @@ jobs:
         run: python scripts/check_ml_lock.py
       # The lock files pin every installed package, so this audits exactly what the image and CI install.
       # --disable-pip: look the pinned versions up instead of installing them (all four files are hashed).
+      #
+      # Accepted for now (docs/TODO.md, "Audit exceptions"); any other vulnerability still fails the job:
+      #   CVE-2026-137940  pillow: ImageMath division on a crafted image crashes the process. Only reportlab
+      #                    needs pillow here; the game never opens an image. No fixed release yet (2026-12-30).
+      #   CVE-2026-150441  mlflow: the MLflow *server* lets a logged-in user read other experiments' traces. We
+      #                    pin the client, at the server's version, so it goes away with the server upgrade.
       - run: >-
           python -m pip_audit --disable-pip -r requirements.txt -r requirements-dev.txt -r requirements-ml.txt
           -r requirements-notebooks.txt
+          --ignore-vuln CVE-2026-137940 --ignore-vuln CVE-2026-150441
           --progress-spinner off
       # PyPI doesn't know torch's "+cpu" builds, so the step above skips torch: audit it by its plain version.
       - name: Audit torch
