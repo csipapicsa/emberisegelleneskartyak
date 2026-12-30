@@ -9,6 +9,9 @@ The game has been live since April 2026; changes before this file are in the git
 ## [Unreleased]
 
 ### Added
+- `/admin/ideas`: approve, reject and correct the players' card ideas in the live database, instead of editing
+  `messages.db` by hand. Every change is recorded with the old values. The admin login now locks an IP address
+  out after ten wrong passwords.
 - Dependabot auto-merge: green patch/minor pip and GitHub Actions PRs are merged by
   `scripts/dependabot_automerge.py`, which then dispatches CI and the image workflows on main so the merge
   commit is published. Docker base image, major and `mlflow-skinny` updates stay manual. Dependabot security
