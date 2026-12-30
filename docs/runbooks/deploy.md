@@ -110,8 +110,7 @@ install -d -o eek -g eek -m 750 /srv/eek/prod /srv/eek/prod/database /srv/eek/ba
 ( umask 027; cp /etc/emberisegellenes/privacy.env /etc/eek/prod.env ); chown root:eek /etc/eek/prod.env
 usermod -aG eek adminuser_developer                      # the nightly training reads gameplay.db from there
 install -m 644 deploy/containers/eek-prod.network deploy/containers/eek-prod.container /etc/containers/systemd/users/$uid/
-install -m 644 deploy/systemd/eek-prod-db-backup.service deploy/systemd/eek-prod-db-backup.timer \
-    deploy/systemd/eek-prod-print-cleanup.service deploy/systemd/eek-prod-print-cleanup.timer /etc/systemd/system/
+install -m 644 deploy/systemd/eek-prod-print-cleanup.service deploy/systemd/eek-prod-print-cleanup.timer /etc/systemd/system/
 install -d /etc/systemd/system/eek-ml-train.service.d
 systemctl daemon-reload && systemctl --user -M eek@ daemon-reload
 ```
@@ -143,11 +142,11 @@ Check the site in a browser (create a room, look at the packs), then make it per
 ```bash
 systemctl disable emberisegellenes
 systemctl disable --now emberisegellenes-db-backup.timer emberisegellenes-print-cleanup.timer
-systemctl enable --now eek-prod-db-backup.timer eek-prod-print-cleanup.timer
+systemctl enable --now eek-prod-print-cleanup.timer
 install -m 644 deploy/systemd/eek-ml-train.service.d/prod-container.conf /etc/systemd/system/eek-ml-train.service.d/
 rm -f /etc/systemd/system/emberisegellenes.service.d/computer-player.conf   # the container sets it itself
 systemctl daemon-reload
-systemctl start eek-prod-db-backup.service && ls /srv/eek/backups/prod   # a first backup
+# then the daily backup: docs/operations/backups.md, "Install"
 ```
 
 ### Roll back the cutover

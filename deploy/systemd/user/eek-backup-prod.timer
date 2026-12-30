@@ -1,0 +1,11 @@
+# For the `eek` user's systemd: installed as /etc/systemd/user/eek-backup-prod.timer, enabled for eek only.
+[Unit]
+Description=Daily backup of the game's production databases
+
+[Timer]
+OnCalendar=*-*-* 03:05:00
+Persistent=true
+Unit=eek-backup-prod.service
+
+[Install]
+WantedBy=timers.target

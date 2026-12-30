@@ -62,6 +62,8 @@ The game has been live since April 2026; changes before this file are in the git
   only the direct dependencies were pinned. The lock file moves them to fixed versions.
 
 ### Changed
+- The daily database backups run in containers from the production image, with read-only access to the data and no
+  network, instead of a script from the server's checkout.
 - `docs/` reorganized into operations/, features/, ml/ and worklogs/; the outdated June specification and
   progress notes moved to the worklogs as history. Removed a Python script saved as `docs/analitika.md` and the
   empty `server/feedback.py`.

@@ -31,7 +31,10 @@ the previous one.
   [../../docs/runbooks/deploy.md](../../docs/runbooks/deploy.md).
 - `eek-mlflow.container`: MLflow tracking server and model registry, image from `../mlflow/`
   (built and tested by `.github/workflows/mlflow-image.yml`). With `../nginx/mlflow.emberisegelleneskartyak.hu.conf`
-  and the daily database backup `../systemd/eek-mlflow-backup.{service,timer}`.
+  and the daily database backup below.
+- `eek-backup-prod.container` + `eek-backup-mlflow.container`: the daily database backups. The production
+  image, started by the timers in `../systemd/user/`:
+  [../../docs/operations/backups.md](../../docs/operations/backups.md).
 
 ## First-time setup (as root)
 
@@ -169,11 +172,7 @@ install -m 644 deploy/nginx/mlflow.emberisegelleneskartyak.hu.conf /etc/nginx/co
 nginx -t && systemctl reload nginx
 certbot --nginx -d mlflow.emberisegelleneskartyak.hu
 
-# Daily backup of the databases at 03:15, to /srv/eek/backups/mlflow (30 days)
-install -m 644 deploy/systemd/eek-mlflow-backup.service deploy/systemd/eek-mlflow-backup.timer /etc/systemd/system/
-systemctl daemon-reload
-systemctl enable --now eek-mlflow-backup.timer
-systemctl start eek-mlflow-backup.service && ls /srv/eek/backups/mlflow
+# Daily backup of the databases at 03:15, to /srv/eek/backups/mlflow (30 days): docs/operations/backups.md
 ```
 
 Then the two other users, from any shell (keep the printed passwords in a password manager):
@@ -196,7 +195,7 @@ New versions can migrate the database, so: in one PR, bump the `FROM` line in `.
 tag in `eek-mlflow.container` (CI checks they match). After the merge and the published image:
 
 ```bash
-systemctl start eek-mlflow-backup.service                          # fresh backup first
+systemctl --user -M eek@ start eek-backup-mlflow.service           # fresh backup first
 install -m 644 deploy/containers/eek-mlflow.container /etc/containers/systemd/users/$(id -u eek)/
 systemctl --user -M eek@ daemon-reload
 systemctl --user -M eek@ restart eek-mlflow.service
