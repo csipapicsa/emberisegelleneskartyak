@@ -20,6 +20,15 @@ In priority order within each section. Finished work moves to the worklogs.
    - [ ] CI deploy check: after a merge, wait until staging's `/healthz` shows the new commit (GitHub
          environment `staging`).
    - [x] Disk: 93% → 84% (local LLM models removed). Still to free: pip caches, old images (~5 GB).
+   - [ ] One live copy of the data, changed only through the app (the old copies in the code folder were edited
+         by mistake, and those changes never reached players):
+         - [x] Card ideas: `/admin/ideas` ([features/card-ideas.md](features/card-ideas.md)).
+         - [x] News: `/admin/news` ([features/news.md](features/news.md)).
+         - [x] Card database: `/admin/cards`, with checks, a summary of the changes, publish and rollback
+               ([features/card-database.md](features/card-database.md)).
+         - [x] The old copies of production's databases in the code folder are deleted (2026-12-30, after comparing
+               every row).
+         - [ ] Local development gets its own data folder.
 2. **ML lifecycle with the computer player**: [ml/roadmap.md](ml/roadmap.md), step by step in
    [ml/implementation-plan.md](ml/implementation-plan.md), the computer player in
    [ml/computer-player.md](ml/computer-player.md).
@@ -91,16 +100,17 @@ others wait for someone who is gone.
 
 ## Backups (reviewed 2026-11-06)
 
-Daily at 03:05 (`emberisegellenes-db-backup.timer` → `scripts/backup_databases.py`), kept 30 days; every
-`*.db` in the data folder and `database/`. `backups/` is about 181 MB.
+Daily at 03:05, in a container (`eek-backup-prod`, [operations/backups.md](operations/backups.md)), kept 30
+days; every `*.db` in the data folder and `database/`.
 
 - [ ] Unused databases: `cards.db`, `cards_safety_2026_07_11.db`, `cards_safety_2026_07_27.db` (replaced by
       `card_master.db`; no code reads them), 30 copies a day, ~52 MB. Archive once, delete, stop backing up.
 - [ ] An explicit list instead of a glob: which databases are backed up and why.
 - [ ] `card_master.db` changes only on upload: 12 copies (65 MB), 4 different. Back it up only when it changed.
-- [x] After the move to the container the data lives in `/srv/eek/prod`: `eek-prod-db-backup.timer` backs it
-      up with `EEK_DATA_DIR` (prepared 2026-11-12; enabled at the cutover). Restore drill: see step 1.
+- [x] After the move to the container the data lives in `/srv/eek/prod` and is backed up from there.
+      Restore drill: see step 1.
 - [ ] An offsite copy: every backup is on the same server today.
+- [ ] An alert when the newest backup is older than a day: nothing reports a failed backup today.
 
 ## Measuring voice chat use (Claude, next time)
 
@@ -145,6 +155,15 @@ Claude, after the approval:
 
 Done: the ad slot (off by default, `?ads=preview`), Umami in the privacy notice (2-year retention + daily
 deletion timer), AdSense ownership meta tag and `/ads.txt`, the bottom banner unit, Umami path normalisation.
+
+## Audit exceptions (2026-12-30)
+
+Vulnerabilities the CI `audit` job skips by ID (`--ignore-vuln` in `.github/workflows/ci.yml`). Remove each one
+from the command when it's fixed.
+
+- [ ] `pillow` CVE-2026-137940: update when a release after 13.0.0 has the fix.
+- [ ] `mlflow` CVE-2026-150441: upgrade the MLflow server to 3.18.0 or later (backup first, steps in
+      [deploy/containers/README.md](../deploy/containers/README.md)) together with the client (Dependabot PR #90).
 
 ## Project hygiene (2026-11-06)
 

@@ -58,13 +58,28 @@ CREATE TABLE IF NOT EXISTS card_ideas (
 
 The `"like"` and `dislike` counters default to `0`. They are present now so a later voting feature can increment them with whatever per-user voting constraint is chosen.
 
+## Moderation
+
+Ideas are moderated at `/admin/ideas`, on the environment they belong to: production's ideas on production's page.
+It works on the live `messages.db`; there is no copy to edit or upload. Login: [admin.md](admin.md).
+
+An idea can be approved, rejected or put back to pending, and its text, type and number of white cards can be
+corrected. An approved idea is dealt from the next game that starts with the "Ti küldtétek" pack; no restart.
+
+| Request | What it does |
+|---|---|
+| `GET /admin/api/ideas` | every idea, newest first, as plain text |
+| `PATCH /admin/api/ideas/{id}` | changes the fields it gets: `status`, `text`, `card_type`, `number_of_white_cards` (1 to 3; always 1 on a white card) |
+
+Every change is recorded in `card_idea_changes` with the old and new values, in the same transaction.
+
 ## Security Notes
 
 - The backend validates `card_type` against an explicit allowlist.
 - The endpoint accepts only JSON objects with string `card_type` and string `text` values.
 - Malformed JSON and non-object JSON are rejected.
 - Oversized requests are rejected when `Content-Length` is present.
-- `deploy/nginx/emberisegellenes.conf` sets `client_max_body_size 16k;` so large request bodies can be rejected before reaching the app after nginx is reloaded with that config.
+- nginx refuses request bodies over 1 MB (`deploy/nginx/emberisegellenes.conf`).
 - Empty submissions are rejected.
 - Text length is capped server-side: 280 characters for white cards, 360 for black cards.
 - ASCII control characters are stripped except newline, carriage return, and tab.

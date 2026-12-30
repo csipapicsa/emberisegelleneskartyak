@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin</title>
+<style nonce="__NONCE__">
+__ADMIN_CSS__
+  .menu{display:grid;gap:12px;margin:20px 0 32px}
+  .menu a{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:18px 16px;color:var(--text);font-weight:800;text-decoration:none}
+  .menu a:hover{border-color:var(--text)}
+  .menu .main{font-size:1.1rem;padding:24px 18px}
+  .menu span{color:var(--amber);font-size:.85rem}
+</style>
+</head>
+<body>
+<h1>Admin</h1>
+<nav class="menu">
+  <a class="main" href="/admin/ideas">Kártyaötletek <span id="pending"></span></a>
+  <a class="main" href="/admin/cards">Kártyacsomagok</a>
+  <a class="main" href="/admin/news">Hírek</a>
+  <a class="main" href="/admin/stats">Statisztika</a>
+</nav>
+<nav class="menu">
+  <a href="/">Játék főoldala</a>
+  <a id="other" href="https://staging.emberisegelleneskartyak.hu/admin/">Teszt oldal adminja</a>
+  <a href="https://github.com/csipapicsa/emberisegelleneskartyak/actions/workflows/promote.yml">Kiadás az éles oldalra</a>
+</nav>
+<div class="actions"><button type="button" id="logout">Kilépés</button></div>
+<script nonce="__NONCE__">
+__ADMIN_JS__
+// ── This page ──
+if (onStaging) {
+  const other = document.getElementById('other');
+  other.href = 'https://emberisegelleneskartyak.hu/admin/';
+  other.textContent = 'Éles oldal adminja';
+}
+request('/admin/api/ideas').then(ideas => {
+  const count = ideas.filter(i => i.status === 'pending').length;
+  if (count) document.getElementById('pending').textContent = `${count} várakozó`;
+}).catch(() => {});
+document.getElementById('logout').onclick = async () => {
+  await request('/admin/logout', {method: 'POST'});
+  localStorage.removeItem('eek_admin');
+  location.replace('/admin/login');
+};
+</script>
+</body>
+</html>

@@ -76,7 +76,7 @@ def test_gameplay_log_is_backed_up(tmp_path):
 
 
 def test_backup_dir_outside_the_project_root(tmp_path):
-    """The MLflow backup (deploy/systemd/eek-mlflow-backup.service) reads /srv/eek/mlflow and writes to
+    """The MLflow backup (deploy/containers/eek-backup-mlflow.container) reads /srv/eek/mlflow and writes to
     /srv/eek/backups/mlflow, so the backups don't sit in the folder MLflow's container mounts."""
     data = tmp_path / "mlflow"
     data.mkdir()
@@ -108,7 +108,7 @@ def test_main_accepts_backup_dir(tmp_path, capsys):
 
 @pytest.mark.skipif(shutil.which("python3.9") is None, reason="python3.9 not installed")
 def test_script_runs_on_the_hosts_python_39(tmp_path):
-    """The systemd units run this script with the server's /usr/bin/python3 (3.9), not the app's 3.11.
+    """By hand the script also runs with the server's /usr/bin/python3 (3.9), not the app's 3.11.
     On 2026-11-07 a lint fix (datetime.UTC, 3.11+) made the nightly backup crash on import."""
     make_database(tmp_path / "one.db", "x")
 

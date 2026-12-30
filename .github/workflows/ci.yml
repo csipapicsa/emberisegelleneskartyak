@@ -61,7 +61,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       # Install only ruff, at the version pinned in requirements-dev.txt (one source of truth).
@@ -106,7 +106,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -129,9 +129,16 @@ jobs:
         run: python scripts/check_ml_lock.py
       # The lock files pin every installed package, so this audits exactly what the image and CI install.
       # --disable-pip: look the pinned versions up instead of installing them (all four files are hashed).
+      #
+      # Accepted for now (docs/TODO.md, "Audit exceptions"); any other vulnerability still fails the job:
+      #   CVE-2026-137940  pillow: ImageMath division on a crafted image crashes the process. Only reportlab
+      #                    needs pillow here; the game never opens an image. No fixed release yet (2026-12-30).
+      #   CVE-2026-150441  mlflow: the MLflow *server* lets a logged-in user read other experiments' traces. We
+      #                    pin the client, at the server's version, so it goes away with the server upgrade.
       - run: >-
           python -m pip_audit --disable-pip -r requirements.txt -r requirements-dev.txt -r requirements-ml.txt
           -r requirements-notebooks.txt
+          --ignore-vuln CVE-2026-137940 --ignore-vuln CVE-2026-150441
           --progress-spinner off
       # PyPI doesn't know torch's "+cpu" builds, so the step above skips torch: audit it by its plain version.
       - name: Audit torch
@@ -147,7 +154,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           # 3.9 is the server's system Python, which runs scripts/backup_databases.py from systemd;
           # tests/test_backup_databases.py runs the script with it. The last version listed is the default.
@@ -157,7 +164,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       # The client-side JavaScript is tested under Node (tests/js/, and some pytest files run node directly).
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: python -m pip install -r requirements-dev.txt
@@ -184,7 +191,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -212,7 +219,7 @@ jobs:
       IMAGE: emberisegellenes:ci
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -228,7 +235,8 @@ jobs:
           # container reaches it on the Docker host.
           nohup python -m tests.e2e.fake_model --host 0.0.0.0 --port 8020 > fake-model.log 2>&1 &
           docker run -d --name app -p 127.0.0.1:8010:8010 -v "$PWD/ci-data:/data" \
-            --add-host=host.docker.internal:host-gateway -e EEK_MODEL_URL=http://host.docker.internal:8020 "$IMAGE"
+            --add-host=host.docker.internal:host-gateway -e EEK_MODEL_URL=http://host.docker.internal:8020 \
+            -e EEK_ADMIN_STATS_KEY=e2e-admin "$IMAGE"  # the key in tests/e2e/conftest.py
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8010/healthz && break; sleep 1; done
           echo
           version=$(curl -sf http://127.0.0.1:8010/healthz | python -c 'import json,sys; print(json.load(sys.stdin)["version"])')
@@ -249,7 +257,7 @@ jobs:
       - name: Save the tested image for publishing
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         run: docker save "$IMAGE" | gzip > image.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         with:
           name: image

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Belépés – Admin</title>
+<style nonce="__NONCE__">
+__ADMIN_CSS__
+  form{max-width:320px;margin:15vh auto 0;display:grid;gap:12px}
+  input{background:var(--panel);border:1px solid #777;border-radius:8px;padding:12px}
+</style>
+</head>
+<body>
+<form id="login">
+  <h1>Admin</h1>
+  <input name="username" autocomplete="username" value="admin" hidden>
+  <input name="password" type="password" autocomplete="current-password" placeholder="Jelszó" aria-label="Jelszó" required autofocus>
+  <div class="actions"><button class="approve">Belépés</button></div>
+  <p class="error" id="error" role="alert" hidden></p>
+</form>
+<script nonce="__NONCE__">
+__ADMIN_JS__
+// ── This page ──
+// Back to the page that asked for the login, but only to an admin page of this site.
+function target() {
+  const next = new URL(new URLSearchParams(location.search).get('next') || '/admin/', location.origin);
+  return next.origin === location.origin && next.pathname.startsWith('/admin/') ? next.pathname : '/admin/';
+}
+
+const form = document.getElementById('login');
+const error = document.getElementById('error');
+form.onsubmit = async event => {
+  event.preventDefault();
+  error.hidden = true;
+  try {
+    await request('/admin/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({password: form.password.value}),
+    });
+    localStorage.setItem('eek_admin', '1');  // this browser's front page now shows the Admin button
+    location.replace(target());
+  } catch (e) {
+    error.textContent = e.message;
+    error.hidden = false;
+    form.password.select();
+  }
+};
+</script>
+</body>
+</html>

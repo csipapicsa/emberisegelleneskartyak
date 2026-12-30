@@ -1,0 +1,11 @@
+# For the `eek` user's systemd: installed as /etc/systemd/user/eek-backup-mlflow.timer, enabled for eek only.
+[Unit]
+Description=Daily backup of the MLflow databases
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+Unit=eek-backup-mlflow.service
+
+[Install]
+WantedBy=timers.target
