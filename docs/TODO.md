@@ -152,6 +152,15 @@ Claude, after the approval:
 Done: the ad slot (off by default, `?ads=preview`), Umami in the privacy notice (2-year retention + daily
 deletion timer), AdSense ownership meta tag and `/ads.txt`, the bottom banner unit, Umami path normalisation.
 
+## Audit exceptions (2026-12-30)
+
+Vulnerabilities the CI `audit` job skips by ID (`--ignore-vuln` in `.github/workflows/ci.yml`). Remove each one
+from the command when it's fixed.
+
+- [ ] `pillow` CVE-2026-137940: update when a release after 13.0.0 has the fix.
+- [ ] `mlflow` CVE-2026-150441: upgrade the MLflow server to 3.18.0 or later (backup first, steps in
+      [deploy/containers/README.md](../deploy/containers/README.md)) together with the client (Dependabot PR #90).
+
 ## Project hygiene (2026-11-06)
 
 - [ ] Tidy `docs/`: delete `analitika.md` (1525 lines of Python saved as .md); outdated `PROJECT_STRUCTURE.md`
