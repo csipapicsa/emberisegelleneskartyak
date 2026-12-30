@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from server import analytics
+from server import admin_auth, analytics
 from server import main as main_mod
 
 KEY = "test-admin-key"
@@ -16,6 +16,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(analytics, "DB_PATH", tmp_path / "analytics.db")
     analytics.init_analytics()
     monkeypatch.setenv("EEK_ADMIN_STATS_KEY", KEY)
+    monkeypatch.setattr(admin_auth, "_failures", {})
     return TestClient(main_mod.app)
 
 

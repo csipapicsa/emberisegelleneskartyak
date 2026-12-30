@@ -59,6 +59,7 @@ stateDiagram-v2
 | [deck.py](../server/deck.py), [card_seen.py](../server/card_seen.py) | deck building, least-seen weighted shuffle |
 | [db.py](../server/db.py), [edition_display.py](../server/edition_display.py) | card packs from the read-only card database |
 | [messages_db.py](../server/messages_db.py) | message wall, contact form, community card ideas and votes, card feedback |
+| [admin_ideas.py](../server/admin_ideas.py), [admin_auth.py](../server/admin_auth.py) | moderating card ideas (`/admin/ideas`), the login of the admin pages |
 | [chat_db.py](../server/chat_db.py) | per-room chat, deleted with the room |
 | [analytics.py](../server/analytics.py) | internal usage events for the admin statistics page |
 | [gameplay_log.py](../server/gameplay_log.py) | anonymous log of every round's decisions (see [ml/](ml/)) |
@@ -76,7 +77,7 @@ code can be replaced without touching it.
 |---|---|---|---|
 | `database/card_master.db` | cards, translations, packs | built offline, uploaded as a file; the app only reads it | until replaced |
 | `database/card_seen.db` | how often each card was shown | the deck, flushed every minute | always |
-| `messages.db` | message wall, contact messages, card ideas and their votes, card feedback | API endpoints | 30 days to 5 years, per type |
+| `messages.db` | message wall, contact messages, card ideas, their votes and the admin's changes, card feedback | API endpoints, `/admin/ideas` | 30 days to 5 years, per type |
 | `chat.db` | room chat | WebSocket handler | until the room closes |
 | `analytics.db` | usage events (pseudonymous) | game and API | 90 days |
 | `gameplay.db` | anonymous decisions of every round | background writer thread | always (no identifiers) |
@@ -99,7 +100,7 @@ periods are enforced in code and match the public privacy notice (`/adatkezeles`
 
 **HTTP:** the pages, `/api/session`, `/api/room` and `/api/rooms` (lobby), `/api/editions` (packs),
 `/api/card-ideas`, `/api/card-feedback`, `/api/cards/search`, `/api/print`, `/api/voice/credentials`,
-`/healthz` (readiness and running commit), and `/admin/stats` behind HTTP Basic Auth.
+`/healthz` (readiness and running commit), and `/admin/stats` and `/admin/ideas` behind HTTP Basic Auth.
 
 ## Delivery
 

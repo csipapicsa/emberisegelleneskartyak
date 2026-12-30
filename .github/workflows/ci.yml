@@ -235,7 +235,8 @@ jobs:
           # container reaches it on the Docker host.
           nohup python -m tests.e2e.fake_model --host 0.0.0.0 --port 8020 > fake-model.log 2>&1 &
           docker run -d --name app -p 127.0.0.1:8010:8010 -v "$PWD/ci-data:/data" \
-            --add-host=host.docker.internal:host-gateway -e EEK_MODEL_URL=http://host.docker.internal:8020 "$IMAGE"
+            --add-host=host.docker.internal:host-gateway -e EEK_MODEL_URL=http://host.docker.internal:8020 \
+            -e EEK_ADMIN_STATS_KEY=e2e-admin "$IMAGE"  # the key in tests/e2e/conftest.py
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8010/healthz && break; sleep 1; done
           echo
           version=$(curl -sf http://127.0.0.1:8010/healthz | python -c 'import json,sys; print(json.load(sys.stdin)["version"])')

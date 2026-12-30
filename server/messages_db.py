@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import sqlite3
 from datetime import UTC, datetime
 
@@ -9,6 +10,7 @@ from server.privacy import PrivacyConfigurationError, pseudonymize_ip
 
 DB_PATH = str(DATA_DIR / "messages.db")
 CARD_IDEA_MAX_LENGTHS = {"white": 280, "black": 360}
+MAX_WHITE_CARDS = 3  # the most a black card can ask for, as in card_master.db
 CONTACT_RETENTION_DAYS = 365
 VOTE_RETENTION_DAYS = 5 * 365
 
@@ -77,6 +79,15 @@ def ensure_tables(conn: sqlite3.Connection, *, migrate_legacy_votes: bool = Fals
             vote       TEXT    NOT NULL CHECK (vote IN ('like', 'dislike')),
             created_at TEXT    NOT NULL,
             PRIMARY KEY (idea_id, voter_hash)
+        );
+
+        -- What the admin page changed: the old and new values of the changed columns, as JSON.
+        CREATE TABLE IF NOT EXISTS card_idea_changes (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            idea_id    INTEGER NOT NULL,
+            before     TEXT    NOT NULL,
+            after      TEXT    NOT NULL,
+            changed_at TEXT    NOT NULL
         );
     """)
     columns = {row[1] for row in conn.execute("PRAGMA table_info(card_ideas)").fetchall()}
@@ -266,7 +277,7 @@ def list_card_ideas(conn: sqlite3.Connection, voter_hash: str | None) -> list[di
     return ideas
 
 
-def idea_status(idea: dict) -> str:
+def idea_status(idea: dict | sqlite3.Row) -> str:
     """Single source of truth for moderation status — approval always wins,
     even for rows approved directly in the DB without seen_by_admin being set."""
     if idea["approved"]:
@@ -274,6 +285,87 @@ def idea_status(idea: dict) -> str:
     if idea["seen_by_admin"]:
         return "rejected"
     return "pending"
+
+
+_STATUS_COLUMNS = {
+    "approved": {"approved": 1, "seen_by_admin": 1},
+    "rejected": {"approved": 0, "seen_by_admin": 1},
+    "pending": {"approved": 0, "seen_by_admin": 0},
+}
+_ADMIN_IDEA_COLUMNS = 'id, card_type, text, number_of_white_cards, "like", dislike, approved, seen_by_admin, created_at'
+
+
+class InvalidIdeaChange(ValueError):
+    """An admin change that would leave a card the game can't use. The message is shown on the page."""
+
+
+def _admin_idea(row: sqlite3.Row) -> dict:
+    """An idea as the admin page edits it: plain text (stored HTML-escaped) and one status."""
+    return {
+        "id": row["id"],
+        "card_type": row["card_type"],
+        "text": html.unescape(row["text"]),
+        "number_of_white_cards": row["number_of_white_cards"],
+        "likes": row["like"],
+        "dislikes": row["dislike"],
+        "status": idea_status(row),
+        "created_at": row["created_at"],
+    }
+
+
+def list_ideas_for_admin(conn: sqlite3.Connection) -> list[dict]:
+    """Every card idea, newest first."""
+    rows = conn.execute(f"SELECT {_ADMIN_IDEA_COLUMNS} FROM card_ideas ORDER BY id DESC").fetchall()
+    return [_admin_idea(row) for row in rows]
+
+
+def update_card_idea(
+    conn: sqlite3.Connection,
+    idea_id: int,
+    *,
+    status: str | None = None,
+    card_type: str | None = None,
+    text: str | None = None,
+    number_of_white_cards: int | None = None,
+) -> dict | None:
+    """Apply an admin's change and record it in card_idea_changes, in one transaction.
+
+    Fields left as None keep their value. Returns the idea as it is now, or None if there is no such idea.
+    """
+    conn.execute("BEGIN IMMEDIATE")  # nobody else writes between reading the old values and storing the new
+    with conn:
+        select = f"SELECT {_ADMIN_IDEA_COLUMNS} FROM card_ideas WHERE id = ?"
+        row = conn.execute(select, (idea_id,)).fetchone()
+        if row is None:
+            return None
+
+        new = dict(_STATUS_COLUMNS[status]) if status else {}
+        new["card_type"] = card_type or row["card_type"]
+        plain = (html.unescape(row["text"]) if text is None else _strip_unsafe_controls(text)).strip()
+        limit = CARD_IDEA_MAX_LENGTHS[new["card_type"]]
+        if not plain:
+            raise InvalidIdeaChange("A kártyaszöveg nem lehet üres")
+        if len(plain) > limit:
+            raise InvalidIdeaChange(f"Túl hosszú szöveg ({len(plain)}/{limit})")
+        if text is not None:
+            new["text"] = sanitize_card_idea_text(new["card_type"], text)
+        if new["card_type"] == "white":
+            new["number_of_white_cards"] = 1
+        elif number_of_white_cards is not None:
+            new["number_of_white_cards"] = number_of_white_cards
+
+        changed = {column: value for column, value in new.items() if value != row[column]}
+        if changed:
+            conn.execute(
+                f"UPDATE card_ideas SET {', '.join(f'{column} = ?' for column in changed)} WHERE id = ?",
+                (*changed.values(), idea_id),
+            )
+            conn.execute(
+                "INSERT INTO card_idea_changes (idea_id, before, after, changed_at) VALUES (?, ?, ?, ?)",
+                (idea_id, json.dumps({column: row[column] for column in changed}, ensure_ascii=False),
+                 json.dumps(changed, ensure_ascii=False), datetime.now(UTC).isoformat()),
+            )
+        return _admin_idea(conn.execute(select, (idea_id,)).fetchone())
 
 
 def _refresh_idea_counts(conn: sqlite3.Connection, idea_id: int) -> dict:

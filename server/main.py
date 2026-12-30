@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hmac
-import ipaddress
 import json
 import logging
 import os
@@ -14,15 +12,24 @@ import string
 import time
 from collections import deque
 from contextlib import asynccontextmanager, suppress
-from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
-from server import bot, card_search, card_seen, chat_db, edition_display, gameplay_log, metrics, print_cards
+from server import (
+    admin_ideas,
+    bot,
+    card_search,
+    card_seen,
+    chat_db,
+    edition_display,
+    gameplay_log,
+    metrics,
+    print_cards,
+)
 from server import game as game_logic
+from server.admin_auth import require_admin
 from server.analytics import get_stats, log_event
 from server.db import (
     get_cards_for_edition,
@@ -48,6 +55,7 @@ from server.messages_db import (
 from server.messages_db import ensure_tables as ensure_msg_tables
 from server.messages_db import get_conn as get_msg_conn
 from server.privacy import PrivacyConfigurationError, pseudonymize_ip
+from server.privacy import client_ip as _client_ip
 from server.room import Player, all_rooms, create_room, delete_room, get_room, room_of_player
 from server.session import create_or_get_session
 from server.voice import check_ice_rate, generate_turn_credentials, validate_signal
@@ -714,19 +722,6 @@ async def api_card_ideas(request: Request):
     return {"ok": True}
 
 
-def _client_ip(request: Request) -> str | None:
-    """Read the client IP from nginx's single, sanitised forwarding header."""
-    candidate = request.headers.get("x-real-ip")
-    if not candidate and request.client:
-        candidate = request.client.host
-    if not candidate:
-        return None
-    try:
-        return str(ipaddress.ip_address(candidate.strip()))
-    except ValueError:
-        return None
-
-
 @app.get("/api/card-ideas")
 async def api_list_card_ideas(request: Request):
     voter_hash = None
@@ -1278,33 +1273,12 @@ async def _handle_message(session_id: str, room_code: str, msg: dict) -> None:
                 await manager.send(room_code, target_sid, {"event": "voice_ready", "from": session_id})
 
 
-# ── Admin stats ───────────────────────────────────────────────────────────────
+# ── Admin pages ───────────────────────────────────────────────────────────────
 
-ADMIN_STATS_KEY_ENV = "EEK_ADMIN_STATS_KEY"
-
-
-def _admin_key_ok(key: str) -> bool:
-    """True if `key` matches the configured admin key.
-
-    Fails closed: with no key configured the stats page is never served, so a
-    server missing the env file can't be opened with an empty password.
-    """
-    expected = os.environ.get(ADMIN_STATS_KEY_ENV, "")
-    return bool(expected) and hmac.compare_digest(key.encode(), expected.encode())
+app.include_router(admin_ideas.router)
 
 
-# The key travels as the HTTP Basic Auth password, in the Authorization header.
-# A query parameter (?key=...) would be written to the nginx and uvicorn access
-# logs and the browser history; headers are not. Any username is accepted.
-_admin_basic = HTTPBasic(auto_error=False)
-
-
-def _require_admin(credentials: Annotated[HTTPBasicCredentials | None, Depends(_admin_basic)]) -> None:
-    if credentials is None or not _admin_key_ok(credentials.password):
-        raise HTTPException(401, "Unauthorized", headers={"WWW-Authenticate": 'Basic realm="Statisztika"'})
-
-
-@app.get("/admin/stats", response_class=HTMLResponse, dependencies=[Depends(_require_admin)])
+@app.get("/admin/stats", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
 async def admin_stats():
     s = get_stats()
     c = s["counts"]
@@ -1384,7 +1358,7 @@ async def admin_stats():
 </head>
 <body>
 <h1>Statisztika</h1>
-<p class="subtitle">Csak neked — <a href="" style="color:var(--muted)">frissítés</a></p>
+<p class="subtitle"><a href="/admin/ideas" style="color:var(--muted)">Kártyaötletek</a> · <a href="" style="color:var(--muted)">frissítés</a></p>
 
 <div class="section-label">Összesített</div>
 <div class="stat-grid">

@@ -58,6 +58,29 @@ CREATE TABLE IF NOT EXISTS card_ideas (
 
 The `"like"` and `dislike` counters default to `0`. They are present now so a later voting feature can increment them with whatever per-user voting constraint is chosen.
 
+## Moderation
+
+Ideas are moderated at `/admin/ideas`, on the environment they belong to: production's ideas on production's page.
+It works on the live `messages.db`; there is no copy to edit or upload. The login is the one of `/admin/stats`
+(any username, `EEK_ADMIN_STATS_KEY` as the password).
+
+An idea can be approved, rejected or put back to pending, and its text, type and number of white cards can be
+corrected. An approved idea is dealt from the next game that starts with the "Ti küldtétek" pack; no restart.
+
+| Request | What it does |
+|---|---|
+| `GET /admin/api/ideas` | every idea, newest first, as plain text |
+| `PATCH /admin/api/ideas/{id}` | changes the fields it gets: `status`, `text`, `card_type`, `number_of_white_cards` (1 to 3; always 1 on a white card) |
+
+Every change is recorded in `card_idea_changes` with the old and new values, in the same transaction.
+
+How the admin pages are protected ([admin_auth.py](../../server/admin_auth.py)):
+
+- Ten wrong passwords from an IP address lock it out for 15 minutes (counted in memory only).
+- A change is refused when another website sent it: browsers attach a saved login to those requests too.
+- The ideas are strangers' text. The page never inserts them as HTML, and its Content-Security-Policy lets only
+  its own script run.
+
 ## Security Notes
 
 - The backend validates `card_type` against an explicit allowlist.
