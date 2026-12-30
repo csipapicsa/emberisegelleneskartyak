@@ -57,7 +57,7 @@
 
     /* ── News section ───────────────────────── */
     .news-list { display: flex; flex-direction: column; gap: 12px; flex: 1; overflow-y: auto; }
-    .news-item { font-size: .85rem; line-height: 1.55; color: var(--text); }
+    .news-item { font-size: .85rem; line-height: 1.55; color: var(--text); white-space: pre-line; }
     .news-item-date { color: var(--text-muted); font-size: .75rem; display: block; margin-bottom: 3px; }
     .news-empty {
       flex: 1; display: flex; align-items: center; justify-content: center;
@@ -476,7 +476,7 @@
     const list  = document.getElementById('newsList');
     const empty = document.getElementById('newsEmpty');
     try {
-      const res   = await fetch('/static/news.json');
+      const res   = await fetch('/api/news');
       const items = await res.json();
       if (!items.length) {
         empty.textContent = 'Jelenleg nincsenek hírek.';
@@ -488,7 +488,10 @@
         const [y, mo, d, h] = item.date.split('-');
         const el = document.createElement('div');
         el.className = 'news-item';
-        el.innerHTML = `<span class="news-item-date">${y}.${mo}.${d}. ${h}:00</span>${item.message}`;
+        const when = document.createElement('span');
+        when.className = 'news-item-date';
+        when.textContent = `${y}.${mo}.${d}. ${h}:00`;
+        el.append(when, item.message);
         list.appendChild(el);
       });
     } catch {

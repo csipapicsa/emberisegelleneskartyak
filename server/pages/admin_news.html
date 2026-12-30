@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hírek – Admin</title>
+<style nonce="__NONCE__">
+__ADMIN_CSS__
+  .news{background:var(--panel);border-radius:12px;padding:14px;margin-bottom:12px}
+  #new{border:2px solid var(--line);margin-bottom:28px}
+  .news input,.news textarea{background:var(--bg);border:1px solid #777;border-radius:8px;padding:8px 10px;color-scheme:dark}
+  .news textarea{display:block;width:100%;resize:none;overflow:hidden;margin-top:10px;line-height:1.45}
+</style>
+</head>
+<body>
+<h1>Hírek</h1>
+<nav class="nav"><a href="/admin/stats">Statisztika</a><a href="/admin/ideas">Kártyaötletek</a><a href="/admin/news" aria-current="page">Hírek</a></nav>
+<div id="add"></div>
+<main id="list"><p class="empty">Betöltés…</p></main>
+
+<script nonce="__NONCE__">
+__ADMIN_JS__
+// ── This page ──
+const listEl = document.getElementById('list');
+const addEl = document.getElementById('add');
+
+// The site stores 2026-12-30-14, the date field uses 2026-12-30T14:00.
+const toField = date => `${date.slice(0, 10)}T${date.slice(11)}:00`;
+const fromField = value => value.slice(0, 13).replace('T', '-');
+
+function now() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}`;
+}
+
+function show(items, clearNew) {
+  if (clearNew) addEl.replaceChildren(newsCard({date: now(), message: ''}));  // otherwise keep a half-written item
+  listEl.replaceChildren(...items.map(newsCard));
+  if (!items.length) listEl.append(el('p', {className: 'empty', textContent: 'Nincs hír.'}));
+  document.querySelectorAll('textarea').forEach(fitHeight);
+}
+
+function newsCard(item) {
+  const adding = item.id === undefined;
+  const card = el('article', {className: 'news'});
+  if (adding) card.id = 'new'; else card.dataset.id = item.id;
+
+  const date = el('input', {type: 'datetime-local', step: 3600, value: toField(item.date)});
+  date.setAttribute('aria-label', 'Dátum');
+  const text = el('textarea', {value: item.message, rows: 1, maxLength: 1000, placeholder: adding ? 'Új hír' : ''});
+  text.setAttribute('aria-label', 'Hír');
+  const save = el('button', {type: 'button', className: 'approve save', textContent: adding ? 'Közzététel' : 'Mentés'});
+  const remove = el('button', {type: 'button', className: 'reject delete', textContent: 'Törlés', hidden: adding});
+  const error = el('p', {className: 'error', hidden: true});
+  error.setAttribute('role', 'alert');
+
+  function refresh() {
+    const complete = text.value.trim() !== '' && date.value !== '';
+    const changed = text.value !== item.message || fromField(date.value) !== item.date;
+    save.disabled = !complete;
+    save.hidden = !adding && !changed;
+  }
+
+  async function send(method, body) {
+    save.disabled = remove.disabled = true;
+    error.hidden = true;
+    try {
+      show(await request(`/admin/api/news${adding ? '' : `/${item.id}`}`, {
+        method,
+        headers: {'Content-Type': 'application/json'},
+        body: body && JSON.stringify(body),
+      }), adding);
+    } catch (e) {
+      error.textContent = e.message;
+      error.hidden = false;
+      remove.disabled = false;
+      refresh();
+    }
+  }
+
+  text.oninput = () => { fitHeight(text); refresh(); };
+  date.oninput = refresh;
+  save.onclick = () => send(adding ? 'POST' : 'PUT', {date: fromField(date.value), message: text.value});
+  remove.onclick = () => { if (confirm('Törlöd ezt a hírt?')) send('DELETE'); };
+
+  card.append(date, text, el('div', {className: 'actions'}, save, remove), error);
+  refresh();
+  return card;
+}
+
+request('/api/news')
+  .then(items => show(items, true))
+  .catch(e => listEl.replaceChildren(el('p', {className: 'empty', textContent: e.message})));
+</script>
+</body>
+</html>
