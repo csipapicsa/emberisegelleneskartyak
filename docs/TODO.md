@@ -24,8 +24,11 @@ In priority order within each section. Finished work moves to the worklogs.
          by mistake, and those changes never reached players):
          - [x] Card ideas: `/admin/ideas` ([features/card-ideas.md](features/card-ideas.md)).
          - [x] News: `/admin/news` ([features/news.md](features/news.md)).
-         - [ ] Card database: upload on an admin page with checks, a summary of the changes, publish and rollback.
-         - [ ] Archive and delete the old databases in the code folder; local development gets its own data folder.
+         - [x] Card database: `/admin/cards`, with checks, a summary of the changes, publish and rollback
+               ([features/card-database.md](features/card-database.md)).
+         - [x] The old copies of production's databases in the code folder are deleted (2026-12-30, after comparing
+               every row).
+         - [ ] Local development gets its own data folder.
 2. **ML lifecycle with the computer player**: [ml/roadmap.md](ml/roadmap.md), step by step in
    [ml/implementation-plan.md](ml/implementation-plan.md), the computer player in
    [ml/computer-player.md](ml/computer-player.md).

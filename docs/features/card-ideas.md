@@ -79,7 +79,7 @@ Every change is recorded in `card_idea_changes` with the old and new values, in 
 - The endpoint accepts only JSON objects with string `card_type` and string `text` values.
 - Malformed JSON and non-object JSON are rejected.
 - Oversized requests are rejected when `Content-Length` is present.
-- `deploy/nginx/emberisegellenes.conf` sets `client_max_body_size 16k;` so large request bodies can be rejected before reaching the app after nginx is reloaded with that config.
+- nginx refuses request bodies over 1 MB (`deploy/nginx/emberisegellenes.conf`).
 - Empty submissions are rejected.
 - Text length is capped server-side: 280 characters for white cards, 360 for black cards.
 - ASCII control characters are stripped except newline, carriage return, and tab.

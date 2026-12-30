@@ -161,6 +161,7 @@ def admin_page(browser, server_url):
     errors = []   # from here on: the front page's blocked analytics script and wrong passwords aren't errors
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    page.errors = errors
     yield page
     ctx.close()
     assert errors == []

@@ -11,9 +11,11 @@ from server import admin_auth, analytics, messages_db, news
 from server import main as main_mod
 
 KEY = "test-admin-key"
-PAGES = ["/admin/", "/admin/ideas", "/admin/news", "/admin/stats"]
+PAGES = ["/admin/", "/admin/ideas", "/admin/cards", "/admin/news", "/admin/stats"]
 API = [("GET", "/admin/api/ideas"), ("PATCH", "/admin/api/ideas/1"), ("GET", "/admin/api/news"),
-       ("POST", "/admin/api/news"), ("PUT", "/admin/api/news/1"), ("DELETE", "/admin/api/news/1")]
+       ("POST", "/admin/api/news"), ("PUT", "/admin/api/news/1"), ("DELETE", "/admin/api/news/1"),
+       ("GET", "/admin/api/cards"), ("PUT", "/admin/api/cards/upload"), ("POST", "/admin/api/cards/check"),
+       ("POST", "/admin/api/cards/versions/1/check"), ("POST", "/admin/api/cards/publish")]
 
 
 @pytest.fixture
@@ -175,7 +177,7 @@ def test_another_site_cannot_log_the_browser_in_or_out(client, path):
 
 # ── The pages ─────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("path", ["/admin/login", "/admin/", "/admin/news", "/admin/ideas"])
+@pytest.mark.parametrize("path", ["/admin/login", "/admin/", "/admin/news", "/admin/ideas", "/admin/cards"])
 def test_pages_are_complete_and_run_only_their_own_script(client, path):
     log_in(client)
     res, again = client.get(path), client.get(path)
@@ -188,7 +190,7 @@ def test_pages_are_complete_and_run_only_their_own_script(client, path):
     assert not re.search(r"__[A-Z]+_?[A-Z]*__", res.text)
 
 
-@pytest.mark.parametrize("path", ["/admin/ideas", "/admin/news", "/admin/stats"])
+@pytest.mark.parametrize("path", ["/admin/ideas", "/admin/cards", "/admin/news", "/admin/stats"])
 def test_every_page_has_the_buttons(client, path):
     log_in(client)
     text = client.get(path).text

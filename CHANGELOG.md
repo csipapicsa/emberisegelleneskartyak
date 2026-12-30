@@ -13,6 +13,8 @@ The game has been live since April 2026; changes before this file are in the git
   browser.
 
 ### Added
+- `/admin/cards`: upload a new card database, see what it changes for players, publish it without a restart, or go
+  back to one of the last five versions.
 - `/admin/`: a start page with a button for every admin page, and a login the browser keeps for 30 days instead of
   HTTP Basic Auth. A logged-in browser gets an "Admin" button on the front page.
 - `/admin/news`: add, correct and delete the front page's news. They moved from `static/news.json`, which only a
