@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import logging
 import os
@@ -18,8 +19,10 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from server import (
+    admin_home,
     admin_ideas,
     admin_news,
+    admin_pages,
     bot,
     card_search,
     card_seen,
@@ -1288,6 +1291,7 @@ async def _handle_message(session_id: str, room_code: str, msg: dict) -> None:
 
 # ── Admin pages ───────────────────────────────────────────────────────────────
 
+app.include_router(admin_home.router)
 app.include_router(admin_ideas.router)
 app.include_router(admin_news.router)
 
@@ -1333,11 +1337,11 @@ async def admin_stats():
         label = event_labels.get(e["event_type"], e["event_type"])
         ts    = e["ts"][:16].replace("T", " ")
         room  = e["room_code"] or "—"
-        user  = e["username"] or "—"
+        user  = html.escape(e["username"] or "—")  # players choose it
         pc    = e["player_count"] if e["player_count"] is not None else "—"
         recent_rows += f"<tr><td>{ts}</td><td>{label}</td><td>{room}</td><td>{user}</td><td>{pc}</td></tr>"
 
-    html = f"""<!DOCTYPE html>
+    page = f"""<!DOCTYPE html>
 <html lang="hu">
 <head>
 <meta charset="UTF-8">
@@ -1348,8 +1352,7 @@ async def admin_stats():
   :root{{--bg:#0a0a0a;--card:#2a2a2a;--card2:#3d3d3d;--text:#f5f5f5;--muted:#888;--accent:#e8e8e8;--green:#27ae60;--font:'Segoe UI',system-ui,sans-serif}}
   body{{background:var(--bg);color:var(--text);font-family:var(--font);padding:24px 16px;max-width:960px;margin:0 auto}}
   h1{{font-size:1.4rem;font-weight:800;margin-bottom:4px}}
-  .subtitle{{color:var(--muted);font-size:.85rem;margin-bottom:28px}}
-  .section-label{{font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}}
+{admin_pages.nav_css()}  .section-label{{font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}}
   .stat-grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:28px}}
   .stat-card{{background:var(--card);border-radius:12px;padding:18px 16px}}
   .stat-num{{font-size:2rem;font-weight:800;line-height:1}}
@@ -1372,7 +1375,7 @@ async def admin_stats():
 </head>
 <body>
 <h1>Statisztika</h1>
-<p class="subtitle"><a href="/admin/ideas" style="color:var(--muted)">Kártyaötletek</a> · <a href="/admin/news" style="color:var(--muted)">Hírek</a> · <a href="" style="color:var(--muted)">frissítés</a></p>
+{admin_pages.nav("/admin/stats")}
 
 <div class="section-label">Összesített</div>
 <div class="stat-grid">
@@ -1412,7 +1415,12 @@ async def admin_stats():
 </div>
 </body>
 </html>"""
-    return HTMLResponse(html)
+    # No script runs on this page, whatever text ends up in it.
+    return HTMLResponse(page, headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; "
+                                   "frame-ancestors 'none'",
+        "Cache-Control": "no-store",
+    })
 
 
 # ── Static files ──────────────────────────────────────────────────────────────

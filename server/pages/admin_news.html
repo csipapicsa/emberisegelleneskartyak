@@ -14,7 +14,7 @@ __ADMIN_CSS__
 </head>
 <body>
 <h1>Hírek</h1>
-<nav class="nav"><a href="/admin/stats">Statisztika</a><a href="/admin/ideas">Kártyaötletek</a><a href="/admin/news" aria-current="page">Hírek</a></nav>
+__ADMIN_NAV__
 <div id="add"></div>
 <main id="list"><p class="empty">Betöltés…</p></main>
 
@@ -89,7 +89,7 @@ function newsCard(item) {
   return card;
 }
 
-request('/api/news')
+request('/admin/api/news')
   .then(items => show(items, true))
   .catch(e => listEl.replaceChildren(el('p', {className: 'empty', textContent: e.message})));
 </script>

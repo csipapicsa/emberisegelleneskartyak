@@ -13,6 +13,7 @@ async function request(url, options) {
   } catch {
     throw new Error('Nincs kapcsolat');
   }
+  if (res.status === 204) return null;
   if (res.ok) return res.json();
   const body = await res.json().catch(() => ({}));
   throw new Error(typeof body.detail === 'string' ? body.detail : `Hiba (${res.status})`);
@@ -22,3 +23,7 @@ function fitHeight(textarea) {
   textarea.style.height = 'auto';
   textarea.style.height = `${textarea.offsetHeight - textarea.clientHeight + textarea.scrollHeight}px`;
 }
+
+// Both sites look the same, so staging says which one it is.
+const onStaging = location.hostname.startsWith('staging.');
+if (onStaging) document.body.prepend(el('p', {className: 'staging', textContent: 'TESZT OLDAL'}));

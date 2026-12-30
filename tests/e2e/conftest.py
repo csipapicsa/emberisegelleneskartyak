@@ -146,3 +146,21 @@ def new_player(browser, server_url):
     for ctx in contexts:
         ctx.close()
     assert page_errors == [], "uncaught JavaScript errors"
+
+
+@pytest.fixture
+def admin_page(browser, server_url):
+    """A phone that logged in on /admin/login. Uncaught errors and refused scripts fail the test."""
+    ctx = browser.new_context(base_url=server_url, viewport={"width": 390, "height": 844})
+    page = ctx.new_page()
+    page.set_default_timeout(10_000)
+    page.goto("/admin/")
+    page.locator("[name=password]").fill(ADMIN_KEY)
+    page.locator("button").click()
+    page.wait_for_url(f"{server_url}/admin/")
+    errors = []   # from here on: the front page's blocked analytics script and wrong passwords aren't errors
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    yield page
+    ctx.close()
+    assert errors == []

@@ -11,9 +11,8 @@ are kept.
 
 ## Editing
 
-At `/admin/news`, on the environment the news belongs to. The login is the one of `/admin/stats`. Changes are live
-at once, without a release or a restart. A deleted item is gone from the site; the daily backups keep it for 30
-days.
+At `/admin/news`, on the environment the news belongs to (login: [admin.md](admin.md)). Changes are live at once,
+without a release or a restart. A deleted item is gone from the site; the daily backups keep it for 30 days.
 
 | Request | What it does |
 |---|---|
