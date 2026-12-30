@@ -5,16 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kártyaötletek – Admin</title>
 <style nonce="__NONCE__">
-  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-  :root{--bg:#0a0a0a;--panel:#2a2a2a;--line:#3d3d3d;--text:#f5f5f5;--muted:#9a9a9a;--green:#27ae60;--red:#c0392b;--amber:#e0a030}
-  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;padding:24px 16px;max-width:720px;margin:0 auto}
-  h1{font-size:1.4rem;font-weight:800;margin-bottom:4px}
-  a{color:var(--muted)}
-  .subtitle{font-size:.85rem;margin-bottom:20px}
-  button,select,textarea{font:inherit;color:inherit}
-  button{cursor:pointer}
-  button:disabled{opacity:.45;cursor:default}
-  :focus-visible{outline:3px solid #6aa9ff;outline-offset:2px}
+__ADMIN_CSS__
   .tabs{display:flex;gap:8px;margin-bottom:16px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1}
   .tabs button{flex:1;padding:10px 6px;border-radius:8px;border:2px solid var(--line);background:var(--panel);color:var(--muted);font-weight:700;font-size:.82rem}
   .tabs button[aria-pressed=true]{border-color:var(--text);color:var(--text)}
@@ -24,27 +15,22 @@
   .meta{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;opacity:.75;margin-bottom:8px}
   .meta .status{margin-left:auto;font-weight:800}
   textarea{display:block;width:100%;resize:none;overflow:hidden;background:transparent;border:1px dashed currentColor;border-radius:8px;padding:10px;font-weight:700;font-size:1rem;line-height:1.4}
-  .fields,.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:.85rem}
+  .fields{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:.85rem}
   .fields select,.fields button{background:var(--panel);color:var(--text);border:1px solid #777;border-radius:8px;padding:8px 10px}
   .hint{color:var(--amber);font-weight:700}
-  .actions button{border:0;border-radius:8px;padding:10px 16px;font-weight:800;color:#fff;background:#555}
-  .actions .approve{background:var(--green)}
-  .actions .reject{background:var(--red)}
-  .error{color:#ff7b6b;font-weight:700;font-size:.85rem;margin-top:8px}
   .white .error{color:var(--red)}
   .white .hint{color:#8a5a00}
-  .empty{color:var(--muted);text-align:center;padding:32px 0}
-  [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <h1>Kártyaötletek</h1>
-<p class="subtitle"><a href="/admin/stats">Statisztika</a></p>
+<nav class="nav"><a href="/admin/stats">Statisztika</a><a href="/admin/ideas" aria-current="page">Kártyaötletek</a><a href="/admin/news">Hírek</a></nav>
 <nav class="tabs" id="tabs"></nav>
 <main id="list"><p class="empty">Betöltés…</p></main>
 
 <script nonce="__NONCE__">
-// The ideas are text from strangers: everything goes in through textContent / value, never as HTML.
+__ADMIN_JS__
+// ── This page ──
 const STATUS = {pending: 'Várakozó', approved: 'Elfogadott', rejected: 'Elutasított'};
 const BLANK = '________';
 const listEl = document.getElementById('list');
@@ -52,26 +38,8 @@ const tabsEl = document.getElementById('tabs');
 let ideas = [];
 let tab = 'pending';
 
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
 function message(text) {
   listEl.replaceChildren(el('p', {className: 'empty', textContent: text}));
-}
-
-async function request(url, options) {
-  let res;
-  try {
-    res = await fetch(url, options);
-  } catch {
-    throw new Error('Nincs kapcsolat');
-  }
-  if (res.ok) return res.json();
-  const body = await res.json().catch(() => ({}));
-  throw new Error(typeof body.detail === 'string' ? body.detail : `Hiba (${res.status})`);
 }
 
 function renderTabs() {
@@ -90,11 +58,6 @@ function renderList() {
   if (!shown.length) return message('Nincs ilyen ötlet.');
   listEl.replaceChildren(...shown.map(ideaCard));
   listEl.querySelectorAll('textarea').forEach(fitHeight);
-}
-
-function fitHeight(textarea) {
-  textarea.style.height = 'auto';
-  textarea.style.height = `${textarea.offsetHeight - textarea.clientHeight + textarea.scrollHeight}px`;
 }
 
 function ideaCard(idea) {

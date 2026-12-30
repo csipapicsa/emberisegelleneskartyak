@@ -9,6 +9,8 @@ The game has been live since April 2026; changes before this file are in the git
 ## [Unreleased]
 
 ### Added
+- `/admin/news`: add, correct and delete the front page's news. They moved from `static/news.json`, which only a
+  release could change, to `messages.db`; changes are live at once.
 - `/admin/ideas`: approve, reject and correct the players' card ideas in the live database, instead of editing
   `messages.db` by hand. Every change is recorded with the old values. The admin login now locks an IP address
   out after ten wrong passwords.

@@ -23,6 +23,7 @@ In priority order within each section. Finished work moves to the worklogs.
    - [ ] One live copy of the data, changed only through the app (the old copies in the code folder were edited
          by mistake, and those changes never reached players):
          - [x] Card ideas: `/admin/ideas` ([features/card-ideas.md](features/card-ideas.md)).
+         - [x] News: `/admin/news` ([features/news.md](features/news.md)).
          - [ ] Card database: upload on an admin page with checks, a summary of the changes, publish and rollback.
          - [ ] Archive and delete the old databases in the code folder; local development gets its own data folder.
 2. **ML lifecycle with the computer player**: [ml/roadmap.md](ml/roadmap.md), step by step in

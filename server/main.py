@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from server import (
     admin_ideas,
+    admin_news,
     bot,
     card_search,
     card_seen,
@@ -26,6 +27,7 @@ from server import (
     edition_display,
     gameplay_log,
     metrics,
+    news,
     print_cards,
 )
 from server import game as game_logic
@@ -174,6 +176,7 @@ async def lifespan(app: FastAPI):
     startup_conn = get_msg_conn()
     try:
         ensure_msg_tables(startup_conn, migrate_legacy_votes=True)
+        news.ensure_table(startup_conn)
         purge_expired_data(startup_conn)
         startup_conn.commit()
     finally:
@@ -656,6 +659,16 @@ async def api_voice_credentials(request: Request, session_id: str = ""):
 _EMAIL_RE = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{1,64}$')
 _UUID_RE  = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 CARD_IDEA_MAX_BODY_BYTES = 4096
+
+@app.get("/api/news")
+def api_news():
+    """The front page's news, newest first."""
+    conn = get_msg_conn()
+    try:
+        return news.list_news(conn)
+    finally:
+        conn.close()
+
 
 @app.post("/api/contact")
 async def api_contact(body: dict):
@@ -1276,6 +1289,7 @@ async def _handle_message(session_id: str, room_code: str, msg: dict) -> None:
 # ── Admin pages ───────────────────────────────────────────────────────────────
 
 app.include_router(admin_ideas.router)
+app.include_router(admin_news.router)
 
 
 @app.get("/admin/stats", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
@@ -1358,7 +1372,7 @@ async def admin_stats():
 </head>
 <body>
 <h1>Statisztika</h1>
-<p class="subtitle"><a href="/admin/ideas" style="color:var(--muted)">Kártyaötletek</a> · <a href="" style="color:var(--muted)">frissítés</a></p>
+<p class="subtitle"><a href="/admin/ideas" style="color:var(--muted)">Kártyaötletek</a> · <a href="/admin/news" style="color:var(--muted)">Hírek</a> · <a href="" style="color:var(--muted)">frissítés</a></p>
 
 <div class="section-label">Összesített</div>
 <div class="stat-grid">
