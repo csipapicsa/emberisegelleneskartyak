@@ -1,7 +1,7 @@
 # Admin pages
 
-`/admin/` has a button for every admin page: [card ideas](card-ideas.md#moderation), [news](news.md) and
-[statistics](analytics.md). Each environment has its own; staging's pages say "TESZT OLDAL" at the top.
+`/admin/` has a button for every admin page: [card ideas](card-ideas.md#moderation), the [card
+database](card-database.md), [news](news.md) and [statistics](analytics.md). Each environment has its own; staging's pages say "TESZT OLDAL" at the top.
 
 ## Login
 

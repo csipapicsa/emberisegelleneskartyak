@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from server import (
+    admin_cards,
     admin_home,
     admin_ideas,
     admin_news,
@@ -1293,6 +1294,7 @@ async def _handle_message(session_id: str, room_code: str, msg: dict) -> None:
 
 app.include_router(admin_home.router)
 app.include_router(admin_ideas.router)
+app.include_router(admin_cards.router)
 app.include_router(admin_news.router)
 
 

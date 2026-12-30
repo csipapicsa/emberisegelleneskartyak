@@ -14,8 +14,8 @@ def _read(name: str) -> str:
     return (_PAGES / name).read_text(encoding="utf-8")
 
 
-_MENU = (("/admin/", "Admin"), ("/admin/ideas", "Kártyaötletek"), ("/admin/news", "Hírek"),
-         ("/admin/stats", "Statisztika"))
+_MENU = (("/admin/", "Admin"), ("/admin/ideas", "Kártyaötletek"), ("/admin/cards", "Kártyacsomagok"),
+         ("/admin/news", "Hírek"), ("/admin/stats", "Statisztika"))
 
 
 def nav(current: str) -> str:
