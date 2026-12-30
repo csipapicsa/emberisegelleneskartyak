@@ -1,24 +1,24 @@
-"""Login and request checks shared by every /admin/ page.
+"""Login, session and request checks shared by every /admin/ page.
 
-The key travels as the HTTP Basic Auth password, in the Authorization header. A query parameter (?key=...)
-would be written to the nginx and uvicorn access logs and the browser history; headers are not. Any username
-is accepted.
+The admin key is typed once on /admin/login. The browser then holds a cookie for SESSION_DAYS: an expiry time
+signed with the key, so the server stores nothing, and changing the key logs every browser out.
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
 import time
 from collections import deque
-from typing import Annotated
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
-from fastapi import Depends, HTTPException, Request
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import HTTPException, Request, Response
 
 from server.privacy import client_ip
 
 ADMIN_KEY_ENV = "EEK_ADMIN_STATS_KEY"
+COOKIE = "eek_admin"
+SESSION_DAYS = 30
 
 # Wrong passwords per IP address, in memory only. A locked-out address is refused even with the right key,
 # otherwise the lock wouldn't slow down guessing.
@@ -26,17 +26,20 @@ MAX_FAILURES = 10
 FAILURE_WINDOW = 15 * 60
 _failures: dict[str, deque] = {}
 
-_basic = HTTPBasic(auto_error=False)
+
+def _key() -> bytes:
+    """Empty when no key is configured; every check then fails, so a server missing the env file stays closed."""
+    return os.environ.get(ADMIN_KEY_ENV, "").encode()
 
 
-def _key_ok(key: str) -> bool:
-    """True if `key` matches the configured admin key.
+def _signature(expires: str) -> str:
+    return hmac.new(_key(), f"admin-session:{expires}".encode(), hashlib.sha256).hexdigest()
 
-    Fails closed: with no key configured the admin pages are never served, so a server missing the env file
-    can't be opened with an empty password.
-    """
-    expected = os.environ.get(ADMIN_KEY_ENV, "")
-    return bool(expected) and hmac.compare_digest(key.encode(), expected.encode())
+
+def _session_ok(cookie: str) -> bool:
+    expires, _, signature = cookie.partition(".")
+    return (bool(_key()) and hmac.compare_digest(signature.encode(), _signature(expires).encode())
+            and int(expires) > time.time())
 
 
 def _drop_old_failures(now: float) -> None:
@@ -47,29 +50,44 @@ def _drop_old_failures(now: float) -> None:
             del _failures[ip]
 
 
-async def require_admin(
-    request: Request, credentials: Annotated[HTTPBasicCredentials | None, Depends(_basic)]
-) -> None:
-    """Async on purpose: it runs on the event loop, so the failure counts need no lock."""
-    ask_for_login = HTTPException(401, "Unauthorized", headers={"WWW-Authenticate": 'Basic realm="Admin"'})
-    if credentials is None:  # a browser's first request, before it asks for the password: not a failed attempt
-        raise ask_for_login
+async def log_in(request: Request, response: Response, password: str) -> None:
+    """Set the session cookie, or raise. Async on purpose: it runs on the event loop, so the failure counts
+    need no lock."""
     now = time.monotonic()
     _drop_old_failures(now)
     ip = client_ip(request) or "unknown"
     if len(_failures.get(ip, ())) >= MAX_FAILURES:
         raise HTTPException(429, "Túl sok hibás próbálkozás. Próbáld újra 15 perc múlva.")
-    if not _key_ok(credentials.password):
+    if not _key() or not hmac.compare_digest(password.encode(), _key()):
         _failures.setdefault(ip, deque()).append(now)
-        raise ask_for_login
+        raise HTTPException(401, "Hibás jelszó")
+    expires = str(int(time.time()) + SESSION_DAYS * 24 * 3600)
+    response.set_cookie(
+        COOKIE, f"{expires}.{_signature(expires)}", max_age=SESSION_DAYS * 24 * 3600, path="/admin",
+        httponly=True, samesite="lax", secure=request.headers.get("x-forwarded-proto") == "https",
+    )
+
+
+def log_out(response: Response) -> None:
+    response.delete_cookie(COOKIE, path="/admin")
+
+
+async def require_admin(request: Request) -> None:
+    """Pages send a visitor without a session to the login page; the API answers 401."""
+    if _session_ok(request.cookies.get(COOKIE, "")):
+        return
+    path = request.url.path
+    if path.startswith("/admin/api/"):
+        raise HTTPException(401, "Lejárt a belépésed. Lépj be egy másik lapon, aztán próbáld újra.")
+    raise HTTPException(303, headers={"Location": f"/admin/login?next={quote(path)}", "Cache-Control": "no-store"})
 
 
 async def require_same_origin(request: Request) -> None:
     """Refuse a change that another website started (CSRF).
 
-    Browsers attach saved Basic Auth credentials to requests from any site, so the login alone doesn't prove
-    that the admin page sent the request. A client that isn't a browser sends neither header, and it has no
-    saved login to abuse.
+    Browsers can attach the session to requests from other sites, so the session alone doesn't prove that an
+    admin page sent the request. A client that isn't a browser sends neither header, and it has no session to
+    abuse.
     """
     site = request.headers.get("sec-fetch-site")
     origin = request.headers.get("origin")

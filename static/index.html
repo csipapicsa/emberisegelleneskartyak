@@ -230,6 +230,7 @@
       <a class="btn btn-secondary idea-link" href="/kartyaotlet.html">Ötlet beküldés</a>
       <a class="btn btn-secondary" href="/visszajelzes">Kártya visszajelzés</a>
       <a class="btn btn-secondary" href="/nyomtatas">Nyomtatható kártyák</a>
+      <a class="btn btn-secondary" id="adminLink" href="/admin/" style="display:none">Admin</a>
 
       <div class="ad-slot" id="adSlot" hidden style="margin-top:12px">
         <span class="ad-slot-label">Hirdetés</span>
@@ -470,6 +471,10 @@
       errEl.textContent = 'Kapcsolódási hiba, próbáld újra.';
     }
   }
+
+  /* ── Admin ──────────────────────────────── */
+  // Set by /admin/login in the admin's own browser. It only shows the button; the pages check the login.
+  if (localStorage.getItem('eek_admin') === '1') document.getElementById('adminLink').style.display = '';
 
   /* ── News ───────────────────────────────── */
   async function loadNews() {

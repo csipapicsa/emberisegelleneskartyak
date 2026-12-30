@@ -8,7 +8,13 @@ The game has been live since April 2026; changes before this file are in the git
 
 ## [Unreleased]
 
+### Security
+- Players' nicknames are escaped on `/admin/stats`. A nickname with HTML in it could run a script in the admin's
+  browser.
+
 ### Added
+- `/admin/`: a start page with a button for every admin page, and a login the browser keeps for 30 days instead of
+  HTTP Basic Auth. A logged-in browser gets an "Admin" button on the front page.
 - `/admin/news`: add, correct and delete the front page's news. They moved from `static/news.json`, which only a
   release could change, to `messages.db`; changes are live at once.
 - `/admin/ideas`: approve, reject and correct the players' card ideas in the live database, instead of editing

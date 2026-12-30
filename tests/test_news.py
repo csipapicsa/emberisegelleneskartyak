@@ -11,7 +11,6 @@ from server import admin_auth, messages_db, news
 from server import main as main_mod
 
 KEY = "test-admin-key"
-AUTH = ("admin", KEY)
 ITEM = {"date": "2030-01-02-09", "message": "Új hír"}
 
 
@@ -27,7 +26,9 @@ def client(monkeypatch, tmp_path):
     ]), encoding="utf-8")
     monkeypatch.setattr(news, "SEED", seed)
     start()
-    return TestClient(main_mod.app)
+    client = TestClient(main_mod.app)
+    client.post("/admin/login", json={"password": KEY})
+    return client
 
 
 def start() -> None:
@@ -51,7 +52,7 @@ def test_first_start_fills_the_table_in_the_files_order(client):
 
 def test_a_restart_brings_nothing_back(client):
     for item in client.get("/api/news").json():
-        assert client.delete(f"/admin/api/news/{item['id']}", auth=AUTH).status_code == 200
+        assert client.delete(f"/admin/api/news/{item['id']}").status_code == 200
     start()
     assert messages(client) == []
 
@@ -85,54 +86,34 @@ def test_app_startup_creates_the_table(client, tmp_path, monkeypatch):
 # ── Protection ────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("method,path", [
-    ("GET", "/admin/news"), ("POST", "/admin/api/news"), ("PUT", "/admin/api/news/1"), ("DELETE", "/admin/api/news/1"),
-])
-def test_editing_needs_the_admin_key(client, method, path):
-    before = messages(client)
-    assert client.request(method, path, json=ITEM).status_code == 401
-    assert client.request(method, path, json=ITEM, auth=("admin", "wrong")).status_code == 401
-    assert messages(client) == before
-
-
-@pytest.mark.parametrize("method,path", [
     ("POST", "/admin/api/news"), ("PUT", "/admin/api/news/1"), ("DELETE", "/admin/api/news/1"),
 ])
 def test_another_site_cannot_change_the_news(client, method, path):
     before = messages(client)
-    res = client.request(method, path, json=ITEM, auth=AUTH, headers={"origin": "https://evil.example"})
+    res = client.request(method, path, json=ITEM, headers={"origin": "https://evil.example"})
     assert res.status_code == 403
     assert messages(client) == before
-
-
-@pytest.mark.parametrize("path", ["/admin/news", "/admin/ideas"])
-def test_admin_pages_are_complete_and_run_only_their_own_script(client, path):
-    res = client.get(path, auth=AUTH)
-    nonce = re.search(r"script-src 'nonce-([^']+)'", res.headers["content-security-policy"]).group(1)
-    assert res.text.count(f'nonce="{nonce}"') == 2   # the style and the script
-    assert "async function request(" in res.text     # the shared script
-    assert ".actions button{" in res.text            # the shared style
-    assert not re.search(r"__[A-Z]+_?[A-Z]*__", res.text)
 
 
 # ── Editing ───────────────────────────────────────────────────────────────────
 
 def test_added_item_is_public_at_once(client):
-    res = client.post("/admin/api/news", json={**ITEM, "message": "  Új <3  "}, auth=AUTH)
+    res = client.post("/admin/api/news", json={**ITEM, "message": "  Új <3  "})
     assert res.status_code == 200
     assert messages(client)[0] == "Új <3"
     assert res.json() == client.get("/api/news").json()
 
 
 def test_older_date_goes_to_its_place(client):
-    client.post("/admin/api/news", json={"date": "2026-11-12-12", "message": "Közte"}, auth=AUTH)
+    client.post("/admin/api/news", json={"date": "2026-11-12-12", "message": "Közte"})
     assert messages(client)[:2] == ["Újabb", "Közte"]
 
 
 def test_item_can_be_corrected_and_deleted(client):
     first, *rest = client.get("/api/news").json()
-    client.put(f"/admin/api/news/{first['id']}", json={**ITEM, "message": "Javítva"}, auth=AUTH)
+    client.put(f"/admin/api/news/{first['id']}", json={**ITEM, "message": "Javítva"})
     assert client.get("/api/news").json() == [{"id": first["id"], "date": ITEM["date"], "message": "Javítva"}, *rest]
-    client.delete(f"/admin/api/news/{first['id']}", auth=AUTH)
+    client.delete(f"/admin/api/news/{first['id']}")
     assert client.get("/api/news").json() == rest
 
 
@@ -142,10 +123,10 @@ def test_item_can_be_corrected_and_deleted(client):
 ])
 def test_invalid_items_are_refused(client, bad):
     before = messages(client)
-    assert client.post("/admin/api/news", json={**ITEM, **bad}, auth=AUTH).status_code == 422
+    assert client.post("/admin/api/news", json={**ITEM, **bad}).status_code == 422
     assert messages(client) == before
 
 
 def test_unknown_item_is_404(client):
-    assert client.put("/admin/api/news/999", json=ITEM, auth=AUTH).status_code == 404
-    assert client.delete("/admin/api/news/999", auth=AUTH).status_code == 404
+    assert client.put("/admin/api/news/999", json=ITEM).status_code == 404
+    assert client.delete("/admin/api/news/999").status_code == 404

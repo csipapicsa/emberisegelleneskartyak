@@ -45,7 +45,14 @@ def news_page():
     return admin_pages.render("admin_news.html")
 
 
-# The page reads the list from the public /api/news. Every change answers with the new list.
+@router.get("/api/news")
+def list_news(conn: Db):
+    """The same list as the public /api/news. Under /admin/ so the page works on staging without its second
+    password."""
+    return news.list_news(conn)
+
+
+# Every change answers with the new list.
 
 @router.post("/api/news", dependencies=[Depends(require_same_origin)])
 def add_news(item: NewsItem, conn: Db):

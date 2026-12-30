@@ -61,7 +61,7 @@ stateDiagram-v2
 | [messages_db.py](../server/messages_db.py) | message wall, contact form, community card ideas and votes, card feedback |
 | [news.py](../server/news.py) | the front page's news |
 | [admin_ideas.py](../server/admin_ideas.py), [admin_news.py](../server/admin_news.py) | the admin pages for card ideas and news |
-| [admin_auth.py](../server/admin_auth.py), [admin_pages.py](../server/admin_pages.py) | the admin pages' login, shared style and script |
+| [admin_home.py](../server/admin_home.py), [admin_auth.py](../server/admin_auth.py), [admin_pages.py](../server/admin_pages.py) | the admin start page, login, shared style and script (see [features/admin.md](features/admin.md)) |
 | [chat_db.py](../server/chat_db.py) | per-room chat, deleted with the room |
 | [analytics.py](../server/analytics.py) | internal usage events for the admin statistics page |
 | [gameplay_log.py](../server/gameplay_log.py) | anonymous log of every round's decisions (see [ml/](ml/)) |
@@ -102,7 +102,7 @@ periods are enforced in code and match the public privacy notice (`/adatkezeles`
 
 **HTTP:** the pages, `/api/session`, `/api/room` and `/api/rooms` (lobby), `/api/editions` (packs),
 `/api/news`, `/api/card-ideas`, `/api/card-feedback`, `/api/cards/search`, `/api/print`, `/api/voice/credentials`,
-`/healthz` (readiness and running commit), and `/admin/stats`, `/admin/ideas` and `/admin/news` behind HTTP Basic Auth.
+`/healthz` (readiness and running commit), and the admin pages under `/admin/` behind a login.
 
 ## Delivery
 

@@ -61,8 +61,7 @@ The `"like"` and `dislike` counters default to `0`. They are present now so a la
 ## Moderation
 
 Ideas are moderated at `/admin/ideas`, on the environment they belong to: production's ideas on production's page.
-It works on the live `messages.db`; there is no copy to edit or upload. The login is the one of `/admin/stats`
-(any username, `EEK_ADMIN_STATS_KEY` as the password).
+It works on the live `messages.db`; there is no copy to edit or upload. Login: [admin.md](admin.md).
 
 An idea can be approved, rejected or put back to pending, and its text, type and number of white cards can be
 corrected. An approved idea is dealt from the next game that starts with the "Ti küldtétek" pack; no restart.
@@ -73,13 +72,6 @@ corrected. An approved idea is dealt from the next game that starts with the "Ti
 | `PATCH /admin/api/ideas/{id}` | changes the fields it gets: `status`, `text`, `card_type`, `number_of_white_cards` (1 to 3; always 1 on a white card) |
 
 Every change is recorded in `card_idea_changes` with the old and new values, in the same transaction.
-
-How the admin pages are protected ([admin_auth.py](../../server/admin_auth.py)):
-
-- Ten wrong passwords from an IP address lock it out for 15 minutes (counted in memory only).
-- A change is refused when another website sent it: browsers attach a saved login to those requests too.
-- The ideas are strangers' text. The page never inserts them as HTML, and its Content-Security-Policy lets only
-  its own script run.
 
 ## Security Notes
 

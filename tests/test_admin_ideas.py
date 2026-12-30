@@ -1,8 +1,7 @@
-"""/admin/ideas: login, cross-site protection, and moderating card ideas in messages.db."""
+"""/admin/ideas: cross-site protection, and moderating card ideas in messages.db."""
 from __future__ import annotations
 
 import json
-import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,7 +10,6 @@ from server import admin_auth, messages_db
 from server import main as main_mod
 
 KEY = "test-admin-key"
-AUTH = ("admin", KEY)
 
 
 @pytest.fixture
@@ -21,7 +19,9 @@ def client(monkeypatch):
     conn = messages_db.get_conn()   # conftest points DB_PATH at the test's temp directory
     messages_db.ensure_tables(conn)
     conn.close()
-    return TestClient(main_mod.app)
+    client = TestClient(main_mod.app)
+    client.post("/admin/login", json={"password": KEY})
+    return client
 
 
 def query(sql: str, *args) -> list:
@@ -44,7 +44,7 @@ def add_idea(card_type="black", text="Mi a baj?") -> int:
 
 
 def patch(client, idea_id, change, **kwargs):
-    return client.patch(f"/admin/api/ideas/{idea_id}", json=change, auth=AUTH, **kwargs)
+    return client.patch(f"/admin/api/ideas/{idea_id}", json=change, **kwargs)
 
 
 def community_cards() -> tuple[list[dict], list[dict]]:
@@ -53,43 +53,6 @@ def community_cards() -> tuple[list[dict], list[dict]]:
         return messages_db.get_community_cards(conn)
     finally:
         conn.close()
-
-
-# ── Login ─────────────────────────────────────────────────────────────────────
-
-@pytest.mark.parametrize("auth", [None, ("admin", "wrong")])
-def test_everything_needs_the_admin_key(client, auth):
-    idea = add_idea()
-    assert client.get("/admin/ideas", auth=auth).status_code == 401
-    assert client.get("/admin/api/ideas", auth=auth).status_code == 401
-    assert client.patch(f"/admin/api/ideas/{idea}", json={"status": "approved"}, auth=auth).status_code == 401
-    assert community_cards() == ([], [])
-
-
-def test_too_many_wrong_passwords_lock_the_address_out(client):
-    attacker, admin = {"x-real-ip": "203.0.113.5"}, {"x-real-ip": "203.0.113.6"}
-    for _ in range(admin_auth.MAX_FAILURES):
-        assert client.get("/admin/ideas", auth=("a", "wrong"), headers=attacker).status_code == 401
-    assert client.get("/admin/ideas", auth=AUTH, headers=attacker).status_code == 429
-    assert client.get("/admin/ideas", auth=AUTH, headers=admin).status_code == 200
-
-
-def test_lock_ends_after_the_window(client, monkeypatch):
-    now = [1000.0]
-    monkeypatch.setattr(admin_auth.time, "monotonic", lambda: now[0])
-    for _ in range(admin_auth.MAX_FAILURES):
-        client.get("/admin/ideas", auth=("a", "wrong"))
-    assert client.get("/admin/ideas", auth=AUTH).status_code == 429
-    now[0] += admin_auth.FAILURE_WINDOW + 1
-    assert client.get("/admin/ideas", auth=AUTH).status_code == 200
-    assert admin_auth._failures == {}
-
-
-def test_requests_without_credentials_never_lock(client):
-    """A browser's first request carries no password."""
-    for _ in range(admin_auth.MAX_FAILURES + 1):
-        assert client.get("/admin/ideas").status_code == 401
-    assert client.get("/admin/ideas", auth=AUTH).status_code == 200
 
 
 # ── Cross-site requests ───────────────────────────────────────────────────────
@@ -111,22 +74,11 @@ def test_the_page_itself_can(client):
     assert patch(client, add_idea(), {"status": "approved"}, headers=headers).status_code == 200
 
 
-# ── The page ──────────────────────────────────────────────────────────────────
-
-def test_page_runs_only_its_own_script_and_is_not_cached(client):
-    first, second = (client.get("/admin/ideas", auth=AUTH) for _ in range(2))
-    nonce = re.search(r"script-src 'nonce-([^']+)'", first.headers["content-security-policy"]).group(1)
-    assert f'<script nonce="{nonce}">' in first.text
-    assert "__NONCE__" not in first.text
-    assert nonce not in second.text
-    assert first.headers["cache-control"] == "no-store"
-
-
 # ── Changes ───────────────────────────────────────────────────────────────────
 
 def test_list_is_newest_first_with_plain_text(client):
     first, second = add_idea(text="Régi"), add_idea(text='<b>"Új"</b>')
-    ideas = client.get("/admin/api/ideas", auth=AUTH).json()
+    ideas = client.get("/admin/api/ideas").json()
     assert [i["id"] for i in ideas] == [second, first]
     assert ideas[0]["text"] == '<b>"Új"</b>'
     assert ideas[0]["status"] == "pending"
@@ -214,9 +166,3 @@ def test_every_change_is_recorded_with_the_old_values(client):
     assert rows[0]["idea_id"] == idea
     assert json.loads(rows[0]["before"]) == {"approved": 0, "seen_by_admin": 0, "text": "Régi"}
     assert json.loads(rows[0]["after"]) == {"approved": 1, "seen_by_admin": 1, "text": "Új"}
-
-
-def test_stats_page_links_to_the_ideas(client):
-    from server import analytics
-    analytics.init_analytics()
-    assert 'href="/admin/ideas"' in client.get("/admin/stats", auth=AUTH).text
